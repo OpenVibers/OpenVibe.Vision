@@ -9,11 +9,11 @@
   "port": "5130",
   "domain": "openvibe.vision",
   "contracts": "openvibe-contracts v0.454.0",
-  "sdk": "openvibe-sdk v0.192.0",
+  "sdk": "openvibe-sdk v0.193.0",
   "shared": "openvibe-shared v4.354.0",
   "packages": [
     "openvibe-contracts v0.454.0",
-    "openvibe-sdk v0.192.0",
+    "openvibe-sdk v0.193.0",
     "openvibe-shared v4.354.0"
   ],
   "capabilities": [
