@@ -443,4 +443,4 @@ html[data-ov-motion=off] .vi-task:hover{transform: none}
     .vi-review-noimage { width: 72px; height: 56px; font-size: .75rem; }
 }
 /* Design rule 201: the intro is one line on a computer, at most two on a phone. */
-@media (max-width: 640px) { .vi-lede, .sc-room-lede { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } }
+/* Intros are never clamped on a phone: they wrap (design rule never-hide-content; UI notes #274, #153, 12-09). */
