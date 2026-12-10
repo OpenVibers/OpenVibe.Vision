@@ -81,8 +81,14 @@ function createPageRoutes(ctx) {
     // A person gets a plain sentence, not a model filename or an npm command. Operators still have the API's
     // machine code and the server log.
     const friendly = (err, fallback) => {
-        if (!(err instanceof VisionError)) return fallback;
+        if (!(err instanceof VisionError)) {
+            console.warn(`[Vision] a tool failed: ${String(err && err.message || err).slice(0, 300)}`);
+            return fallback;
+        }
         if (['vision.detector_unavailable', 'vision.clip_unavailable', 'vision.ocr_unavailable', 'vision.model_unavailable'].includes(err.code)) {
+            // The person reads one plain sentence; the operator needs the reason (12-10: Find said "not installed" while
+            // the weights were there, and nothing in the log said why).
+            console.warn(`[Vision] ${err.code}: ${String(err.message || '').slice(0, 300)}`);
             return 'The local engine for this tool is not installed on this host yet. Nothing was stored.';
         }
         if (err.code === 'vision.previous_required') return 'Add a previous still to compare a scene change.';
