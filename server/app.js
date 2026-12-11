@@ -79,7 +79,7 @@ async function createApp(opts = {}) {
     const faces = createFaces({ s, config, model: facesModel });
     const consentRegistry = createConsentRegistry({ config, fetchImpl, log });
     const faceLibraries = createFaceLibraries({ s, config, model: facesModel, faces, network: consentRegistry, log });
-    const models = require('./vision/local-models').createLocalModels({ config, clip: opts.clip, detector: opts.detector });
+    const models = require('./vision/local-models').createLocalModels({ config, clip: opts.clip, detector: opts.detector, ai });
     const networkTools = require('./vision/network-tools').createNetworkTools({ s, ai, ocr, models, config, fetchImpl });
 
     // Account export and deletion (ADR-033). The sender posts to Network's internal routes with this service's own
