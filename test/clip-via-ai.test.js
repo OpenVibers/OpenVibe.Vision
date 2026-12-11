@@ -3,6 +3,7 @@
 // /v1/embeddings as clip-vit-b-32 ({text} and {image: base64}), and the vector comes back unit length. Without it (or
 // without AI) the local weights decide, as before.
 const assert = require('assert');
+const sharp = require('sharp');
 const { createLocalModels } = require('../server/vision/local-models');
 
 (async () => {
@@ -13,10 +14,15 @@ const { createLocalModels } = require('../server/vision/local-models');
     assert.strictEqual(m.clipReady(), true, 'ready without weights on this host');
     const clip = await m.clip();
     assert.deepStrictEqual(await clip.text('a red car'), [0.6, 0.8, 0]);
-    assert.deepStrictEqual(await clip.image(Buffer.from('png-bytes')), [0, 0.6, 0.8]);
+    // A big picture travels small: the shortest side 224, a JPEG well under Bot's 400 KB command.
+    const big = await sharp({ create: { width: 3000, height: 2000, channels: 3, background: { r: 200, g: 30, b: 30 } } }).png().toBuffer();
+    assert.deepStrictEqual(await clip.image(big), [0, 0.6, 0.8]);
     assert.deepStrictEqual(asked.map((a) => [a.method, a.path, a.body.model]), [['POST', '/v1/embeddings', 'clip-vit-b-32'], ['POST', '/v1/embeddings', 'clip-vit-b-32']]);
     assert.deepStrictEqual(asked[0].body.input, [{ text: 'a red car' }]);
-    assert.deepStrictEqual(asked[1].body.input, [{ image: Buffer.from('png-bytes').toString('base64') }]);
+    const sent = Buffer.from(asked[1].body.input[0].image, 'base64');
+    const meta = await sharp(sent).metadata();
+    assert.deepStrictEqual([meta.format, Math.min(meta.width, meta.height)], ['jpeg', 224], 'shortest side 224, JPEG');
+    assert.ok(sent.length < 100 * 1024, `small (${sent.length} bytes)`);
 
     // An empty answer is a clear 503, not a crash.
     const empty = createLocalModels({ config, ai: { enabled: true, call: async () => ({ data: [] }) } });

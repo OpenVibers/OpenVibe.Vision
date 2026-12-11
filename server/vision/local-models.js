@@ -25,7 +25,12 @@ function clipViaAi(ai, model) {
     }
     return {
         async text(q) { return one({ text: String(q) }); },
-        async image(buffer) { return one({ image: Buffer.from(buffer).toString('base64') }); },
+        // CLIP looks at 224 px: the shortest side goes to 224 (its processor then crops the middle), as a JPEG of tens of
+        // KB, so a picture fits Bot's 400 KB command and Link's 2 MB item instead of travelling at full size.
+        async image(buffer) {
+            const small = await sharp(buffer).rotate().resize({ width: 224, height: 224, fit: 'outside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
+            return one({ image: small.toString('base64') });
+        },
     };
 }
 
