@@ -96,7 +96,7 @@ function find({ signedIn = false, q = '', result = null, problem = null, byImage
 <span class="vi-match-rank" aria-hidden="true">${i + 1}</span>
 <span class="vi-match-main">${m.result_url ? `<a href="${esc(m.result_url)}" rel="noopener">Open this picture</a>` : `<b>Picture ${esc(m.item_id)}</b>`}<small>${esc(m.item_id)}</small></span>
 <span class="vi-match-score">${Math.round(n(m.score) * 100)}%</span>
-</li>`).join('')}</ol>` : `<p>Nothing in your pictures matches those words yet. Add pictures from <a href="https://openvibe.media">Pics or Media</a>, then search again.</p><p class="vi-fine">Your matches stay private; index entries are tied to your account.</p>`}<p class="vi-fine">${esc(receipt.retention || 'Only your own indexed pictures are searched; the query is not stored.')}</p>`,
+</li>`).join('')}</ol>` : `<p>${byImage ? 'Nothing in your pictures looks like that one yet' : 'Nothing in your pictures matches those words yet'}. Add pictures from <a href="https://openvibe.media">Pics or Media</a>, then search again.</p><p class="vi-fine">Your matches stay private; index entries are tied to your account.</p>`}<p class="vi-fine">${esc(receipt.retention || 'Only your own indexed pictures are searched; the query is not stored.')}</p>`,
             facts: took(receipt, 'not stored'),
         })}</div>`;
     } else {

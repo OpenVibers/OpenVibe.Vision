@@ -16,4 +16,7 @@ assert.match(html, /<b>Picture med_02<\/b>/);
 assert.match(html, />31%</);
 const none = find({ signedIn: true, q: 'x', result: { results: [], receipt: {} } });
 assert.ok(!/\$\{/.test(none) && /Nothing in your pictures matches those words yet/.test(none), 'no matches: the sentence, not code');
+const byPicture = find({ signedIn: true, byImage: true, result: { results: [], receipt: {} } });
+assert.match(byPicture, /Nothing in your pictures looks like that one yet/, 'a picture search says picture, not words (UI note #487)');
+assert.ok(!/those words/.test(byPicture));
 console.log('find-results-render: matches render as a list, never as template code');
