@@ -27,6 +27,16 @@ const { parseReceipt } = require('../server/vision/network-tools');
             assert.strictEqual((await t.get('/api/v1/find?q=bike', { bearer: svc })).status, 403);
             const byImage = await t.get('/api/v1/find', { as: owner, json: { image } });
             assert.strictEqual(byImage.json().answer.results[0].item_id, 'photo-1');
+            // Out again (plan 3.3c): only by its owner; another person's delete removes nothing of theirs.
+            const notTheirs = await t.get('/api/v1/index/photo-1', { as: other, method: 'DELETE' });
+            assert.strictEqual(notTheirs.status, 200, notTheirs.text);
+            assert.strictEqual(notTheirs.json().answer.removed, false);
+            assert.strictEqual((await t.get('/api/v1/find?q=bike', { as: owner })).json().answer.results[0].item_id, 'photo-1', 'still the owner\'s');
+            const gone = await t.get('/api/v1/index/photo-1', { as: owner, method: 'DELETE' });
+            assert.strictEqual(gone.status, 200, gone.text);
+            assert.strictEqual(gone.json().answer.removed, true);
+            assert.deepStrictEqual((await t.get('/api/v1/find?q=bike', { as: owner })).json().answer.results, [], 'nothing left to find');
+            assert.strictEqual((await t.get('/api/v1/index/photo-1', { bearer: svc, method: 'DELETE' })).status, 403, 'a service alone cannot');
         });
         await check('alt text describes people as written', async () => {
             t.aiServer.setText('A shirtless man holds a bicycle.');

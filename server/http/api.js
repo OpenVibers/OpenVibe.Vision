@@ -125,6 +125,9 @@ function createApi(ctx) {
         const b = bodyOf(req);
         return { answer: await networkTools.index(owner(req), b.item_id, await imageOf(req), b.result_url) };
     }, 201));
+    // Out of the owner's index again (12-11, plan 3.3c: Pics' "Find it later" can be turned off). Idempotent: removed false
+    // when it was not there.
+    r.delete('/index/:item_id', principal.requireCapability('vision.media.find'), ownerOnly, (req, res) => run(res, async () => ({ answer: await networkTools.unindex(owner(req), req.params.item_id) })));
     r.get('/find', principal.requireCapability('vision.media.find'), ownerOnly, (req, res) => run(res, async () => {
         const q = String(req.query.q || '').trim();
         if (!q || q.length > 500) throw new VisionError(400, 'vision.invalid_query', 'q must contain 1–500 characters');

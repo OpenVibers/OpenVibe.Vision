@@ -39,6 +39,13 @@ function createNetworkTools({ s, ai, ocr, models, config, fetchImpl = fetch }) {
             [owner, itemId, url || null, image.sha256, JSON.stringify(vector)]);
         return { item_id: itemId, receipt: receipt('local', 'CLIP ViT-B/32 q8', Date.now() - start, null, 'embedding stored; image not stored') };
     }
+    /** The owner's picture out of their index (Pics' "Find it later" turned off, the picture deleted): only their own row. */
+    async function unindex(owner, itemId) {
+        if (!/^[\w:.-]{1,200}$/.test(String(itemId || ''))) throw new VisionError(400, 'vision.invalid_item', 'item_id must be 1–200 safe characters');
+        const out = await s.db.query('DELETE FROM vision_private_index WHERE owner=$1 AND item_id=$2', [owner, itemId]);
+        const n = Number(out && (out.rowCount ?? out.changes ?? (Array.isArray(out) ? out.length : 0))) || 0;
+        return { item_id: itemId, removed: n > 0 };
+    }
     async function find(owner, query) {
         const start = Date.now();
         const vector = typeof query === 'string' ? await (await models.clip()).text(query) : await (await models.clip()).image(query.buffer);
@@ -137,6 +144,6 @@ function createNetworkTools({ s, ai, ocr, models, config, fetchImpl = fetch }) {
         }
         return { scene_changes: scenes, candidate_moments: candidates.sort((a, b) => b.score - a.score).slice(0, 30), receipt: receipt('local', 'CLIP ViT-B/32 q8 + histogram', Date.now() - start, candidates[0]?.score ?? null) };
     }
-    return { alt, index, find, readReceipt, product, watch, moments };
+    return { alt, index, unindex, find, readReceipt, product, watch, moments };
 }
 module.exports = { createNetworkTools, parseReceipt, receipt };
