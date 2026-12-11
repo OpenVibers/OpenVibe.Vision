@@ -87,7 +87,13 @@ function load(env = process.env) {
             lang: env.VISION_OCR_LANG || 'eng',
             timeoutMs: Math.max(2000, int(env.VISION_OCR_TIMEOUT_MS, 20000)),
         },
-        models: { dir: require('path').resolve(env.DATA_DIR || require('path').join(__dirname, '..', 'data'), 'models') },
+        models: {
+            dir: require('path').resolve(env.DATA_DIR || require('path').join(__dirname, '..', 'data'), 'models'),
+            // Plan 3.3b (12-11): CLIP through OpenVibe.AI (clip-vit-b-32 on the shared node via Link), never loaded here.
+            // Production sets it; development keeps the local ONNX weights.
+            clipViaAi: env.VISION_CLIP_VIA_AI === '1',
+            clipModel: env.VISION_CLIP_MODEL || 'clip-vit-b-32',
+        },
         offers: {
             dealsUrl: env.VISION_DEALS_SEARCH_URL || '',
             shoesUrl: env.VISION_SHOES_SEARCH_URL || '',

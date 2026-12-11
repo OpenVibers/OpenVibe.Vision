@@ -11,15 +11,35 @@ function unit(data) {
     return v.map((x) => x / norm);
 }
 function cosine(a, b) { return a.length === b.length ? a.reduce((n, x, i) => n + x * b[i], 0) : -1; }
-function createLocalModels({ config, clip: fakeClip, detector: fakeDetector } = {}) {
+/**
+ * CLIP through OpenVibe.AI (plan 3.3b, 12-11): POST /v1/embeddings with model clip-vit-b-32 runs on the shared node
+ * (Vision's CLIP server behind Link), so production never loads the weights. Texts and images land in the same space as
+ * the local model's (the same Xenova/clip-vit-base-patch32), so stored vectors compare as before.
+ */
+function clipViaAi(ai, model) {
+    async function one(item) {
+        const out = await ai.call('POST', '/v1/embeddings', { model, input: [item] });
+        const v = out && Array.isArray(out.data) && out.data[0] && out.data[0].embedding;
+        if (!Array.isArray(v) || !v.length) throw new VisionError(503, 'vision.clip_unavailable', 'OpenVibe.AI gave no CLIP embedding');
+        return unit(v);
+    }
+    return {
+        async text(q) { return one({ text: String(q) }); },
+        async image(buffer) { return one({ image: Buffer.from(buffer).toString('base64') }); },
+    };
+}
+
+function createLocalModels({ config, clip: fakeClip, detector: fakeDetector, ai = null } = {}) {
     const root = path.resolve(config.models.dir);
     const clipDir = path.join(root, 'clip');
     const detectorDir = path.join(root, 'detr');
     let clipPromise; let detectorPromise;
-    const clipReady = () => Boolean(fakeClip || (fs.existsSync(path.join(clipDir, 'onnx/text_model_quantized.onnx')) && fs.existsSync(path.join(clipDir, 'onnx/vision_model_quantized.onnx'))));
+    const viaAi = Boolean(config.models.clipViaAi && ai && ai.enabled);
+    const clipReady = () => Boolean(fakeClip || viaAi || (fs.existsSync(path.join(clipDir, 'onnx/text_model_quantized.onnx')) && fs.existsSync(path.join(clipDir, 'onnx/vision_model_quantized.onnx'))));
     const detectorReady = () => Boolean(fakeDetector || fs.existsSync(path.join(detectorDir, 'onnx/model_quantized.onnx')));
     async function clip() {
         if (fakeClip) return fakeClip;
+        if (viaAi) return clipViaAi(ai, config.models.clipModel || 'clip-vit-b-32');
         if (!clipReady()) throw new VisionError(503, 'vision.clip_unavailable', 'local CLIP weights are missing; run npm run models:fetch');
         if (!clipPromise) clipPromise = (async () => {
             const { env, AutoTokenizer, AutoProcessor, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage } = await import('@huggingface/transformers');
