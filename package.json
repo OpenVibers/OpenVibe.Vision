@@ -11,7 +11,8 @@
     "test": "node test/run.js",
     "test:pg": "VISION_TEST_STORE=pg node test/run.js",
     "models:faces": "node scripts/download-face-models.js",
-    "models:fetch": "node scripts/fetch-models.js"
+    "models:fetch": "node scripts/fetch-models.js",
+    "clip-server": "node scripts/clip-server.js"
   },
   "keywords": [
     "openvibe"
