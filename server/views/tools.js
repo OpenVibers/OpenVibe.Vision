@@ -79,6 +79,8 @@ function find({ signedIn = false, q = '', result = null, problem = null, byImage
 <p class="vi-fine">Words, not a hashtag. Vision compares your words with the pictures you have already added.</p>
 </form>`;
 
+    const guestNote = signedIn ? '' : '<p class="vi-note">Finding pictures in your library needs an OpenVibe account. Sign in to use Find it; reading a picture or watching a still needs no account.</p>';
+
     let resultHtml;
     if (!signedIn) {
         resultHtml = `<section class="vi-result-tool vi-result-empty" id="vi-find-empty">
@@ -116,7 +118,7 @@ ${dropZone({ id: 'vi-find-file', label: 'Drop the picture to match', hint: 'or c
     return `<div class="vi-wrap vi-tool" id="vi-find">
 ${header({ kicker: 'Find · private', title: 'Find a picture by words', lede: 'Search only your own pictures. Describe what you remember; no public index, no stranger identification.' })}
 ${problemNote(problem)}
-${form}
+${guestNote}${form}
 ${examplesHtml}
 ${resultHtml}
 ${byImageForm}
