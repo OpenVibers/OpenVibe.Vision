@@ -14,8 +14,8 @@
  *   GET  /benchmarks             aggregate compare samples: model, task, samples, mean latency and cost
  *
  * An image is a multipart `image` field, a JSON `image` data URL, or a JSON `image_url` public URL. Errors are
- * application/problem+json with a code. A person is the vision_at session cookie or a Network user token as a
- * Bearer; a service token needs exactly the capability named on the route.
+ * application/problem+json with a code. A person calls with their Network token as a Bearer (in the browser, the
+ * vision_at session cookie that signing in sets); a service token needs exactly the capability named on the route.
  */
 const express = require('express');
 const multer = require('multer');

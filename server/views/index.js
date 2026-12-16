@@ -301,7 +301,7 @@ function developers({ ai = false, models = [] } = {}) {
     const ep = (m, p, d) => `<div><dt><code>${esc(m)} ${esc(p)}</code></dt><dd>${d}</dd></div>`;
     return `<div class="vi-wrap" id="vi-developers">
 <header class="vi-page-h"><p class="vi-kicker">Developers</p><h1>The Vision API</h1>
-<p class="vi-lede">JSON under <code>/api/v1</code>, with <code>application/problem+json</code> errors. A person is the <code>vision_at</code> session cookie or a Network user token as a Bearer. A service token needs the capability on the route; Design's Arena calls the UI check with <code>vision.ui.check</code>.</p></header>
+<p class="vi-lede">JSON under <code>/api/v1</code>, with <code>application/problem+json</code> errors. To call it as yourself, send your OpenVibe.Network token in an <code>Authorization: Bearer</code> header; in the browser, signing in to Vision does it for you (the <code>vision_at</code> cookie). A service calls with its own token, which needs the capability each route names: Design's Arena runs UI checks with <code>vision.ui.check</code>.</p></header>
 <section><h2>Ask, read, compare</h2><dl class="vi-eps">
 ${ep('POST', '/api/v1/ask (alias /api/v1/describe)', 'One image and a question: <code>{ task, question, mode, image_url }</code>, a multipart <code>image</code>, or an <code>image</code> data URL. Local OCR answers a read question first, otherwise OpenVibe.AI. Capability: <code>vision.image.ask</code>.')}
 ${ep('POST', '/api/v1/ocr', 'The local Tesseract reader. <code>fallback=1</code> asks AI only when no text is found and the caller is signed in or holds <code>vision.text.read</code>.')}
