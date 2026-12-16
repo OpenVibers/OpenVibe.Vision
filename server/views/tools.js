@@ -70,7 +70,7 @@ function find({ signedIn = false, q = '', result = null, problem = null, byImage
     const examplesHtml = examples([
         ['red bike by the pier', 'a dog on the sofa', 'the receipt from the market'].map((text) => `<a class="vi-example" href="/find?q=${encodeURIComponent(text)}">${esc(text)}</a>`).join(''),
     ]);
-    const form = `<form class="vi-tool-form" id="vi-find-form" method="get" action="/find" role="search">
+    const form = `<form class="vi-tool-form" id="vi-find-form" method="get" action="/find" role="search" data-ov-trending-items='["red bike by the pier","dog on a beach","receipt from a café","whiteboard with a diagram","sunset over water","a cake with candles"]'>
 <label class="vi-field" for="vi-find-q"><span>Describe a picture you have</span></label>
 <div class="vi-searchrow">
 <input id="vi-find-q" name="q" type="search" value="${esc(q)}" placeholder="red bike by the pier" autocomplete="off" enterkeyhint="search" maxlength="500">
