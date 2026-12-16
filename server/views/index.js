@@ -195,12 +195,20 @@ ${result ? `<aside class="vi-card vi-result" id="vi-ocr-result"><h2>Reading</h2>
 
 function compare({ signedIn = false, ai = false, models = [], configured = [], problem = null, values = {} } = {}) {
     const v = { task: 'ask', ...values };
+    // Each hint says what it is (12-16, UI note #1334: the boxes read "shared:" and "stub:", no model at all): a model by
+    // its name, a provider that lets OpenVibe pick by saying so; the test provider (stub) is never offered.
     const options = [];
     const seen = new Set();
-    for (const m of [...models.map((x) => (x.provider && x.provider !== 'ai' ? `${x.provider}:${x.model || ''}` : (x.model || 'openvibe'))), ...configured]) {
-        if (m && !seen.has(m)) { seen.add(m); options.push(m); }
-    }
-    if (!options.length) options.push('openvibe');
+    const named = (x) => {
+        const model = x.model ? String(x.model) : '';
+        const provider = x.provider && x.provider !== 'ai' ? String(x.provider) : '';
+        const value = provider ? `${provider}:${model}` : (model || 'openvibe');
+        const who = provider === 'shared' ? 'Shared models' : provider ? provider.charAt(0).toUpperCase() + provider.slice(1) : 'OpenVibe';
+        return { value, label: model ? (provider && provider !== 'shared' ? `${model} (${who})` : model) : `${who} (OpenVibe picks one)` };
+    };
+    const hints = [...models.filter((x) => x && x.provider !== 'stub').map(named), ...configured.map((m) => ({ value: m, label: m }))];
+    for (const o of hints) if (o.value && !seen.has(o.value)) { seen.add(o.value); options.push(o); }
+    if (!options.length) options.push({ value: 'openvibe', label: 'OpenVibe (picks the model)' });
     return `<div class="vi-wrap" id="vi-compare">
 <header class="vi-page-h"><p class="vi-kicker">Side by side</p><h1>Compare models on one image</h1>
 <p class="vi-lede">The local OCR reader runs first and is free. Each AI hint is one OpenVibe.AI run; the provider and model that answer are the ones AI reports, never the hint. Cost and latency are measured per engine.</p></header>
@@ -212,7 +220,7 @@ ${imageFields({ values: v })}
 <label class="vi-field"><span>Question</span><input name="question" type="text" maxlength="2000" value="${esc(v.question || '')}" placeholder="Read and describe this image."></label>
 <label class="vi-field"><span>Task</span><select name="task">${[['ask', 'Ask'], ['describe', 'Describe'], ['ocr', 'Read'], ['count', 'Count'], ['identify', 'Identify'], ['translate', 'Translate']].map(([k, label]) => `<option value="${k}"${v.task === k ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
 <fieldset class="vi-models"><legend>AI model hints <span class="vi-fine">(up to three; AI may route elsewhere)</span></legend>
-${options.map((m) => `<label class="vi-check"><input type="checkbox" name="models" value="${esc(m)}" checked><span>${esc(m)}</span></label>`).join('')}
+${options.map((m) => `<label class="vi-check"><input type="checkbox" name="models" value="${esc(m.value)}" checked><span>${esc(m.label)}</span></label>`).join('')}
 </fieldset>
 <div class="vi-actions"><button class="vi-btn" type="submit"${signedIn ? '' : ' disabled'}>Compare on this image</button><a class="vi-btn vi-btn-quiet" href="/ask">Ask one model</a></div>
 </form>
