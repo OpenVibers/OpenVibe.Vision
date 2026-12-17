@@ -449,3 +449,6 @@ html[data-ov-motion=off] .vi-task:hover{transform: none}
 .sc-room-chips a:focus-visible { outline: 2px solid var(--room-accent, var(--accent, #3b82f6)); outline-offset: 2px; }
 /* Task 84 (12-16): the hidden file input shows its focus on the visible picker (#1236, #2068, #2191). */
 .ov-upload:focus-within .ov-upload__picker { outline: 2px solid var(--accent, #3b82f6); outline-offset: 3px; }
+
+/* Task 106 (12-16): the shared upload picker keeps one visible keyboard stop (#1236, #2068, #2191, #2288, #2312). */
+.ov-upload .ov-upload__input { display: none !important; }
