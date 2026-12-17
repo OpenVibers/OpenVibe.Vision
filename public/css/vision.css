@@ -445,5 +445,7 @@ html[data-ov-motion=off] .vi-task:hover{transform: none}
 /* Design rule 201: the intro is one line on a computer, at most two on a phone. */
 /* Intros are never clamped on a phone: they wrap (design rule never-hide-content; UI notes 274 and 153, 12-09). */
 
+/* Task 78 (12-16): the hero's Read, Find and Watch chips are keyboard stops; show the room accent ring (#986, #2067, #2190). */
+.sc-room-chips a:focus-visible { outline: 2px solid var(--room-accent, var(--accent, #3b82f6)); outline-offset: 2px; }
 /* Task 84 (12-16): the hidden file input shows its focus on the visible picker (#1236, #2068, #2191). */
 .ov-upload:focus-within .ov-upload__picker { outline: 2px solid var(--accent, #3b82f6); outline-offset: 3px; }
