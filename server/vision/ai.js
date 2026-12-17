@@ -11,6 +11,16 @@
  * The provider and model Vision reports are always the ones AI says answered, never the hint.
  */
 const { serviceAuth } = require('openvibe-contracts');
+const PRIVATE_CLIP_MODEL = 'local/clip-vit-b-32';
+
+function privateClipOrigin(raw) {
+    try {
+        const u = new URL(raw);
+        if (u.username || u.password || u.search || u.hash || u.pathname !== '/') return false;
+        return u.origin === 'https://ai.openvibe.services'
+            || (['http:', 'https:'].includes(u.protocol) && ['127.0.0.1', '[::1]'].includes(u.hostname));
+    } catch { return false; }
+}
 
 class AiError extends Error {
     constructor(status, code, detail) {
@@ -69,6 +79,8 @@ function createAi({ config, fetchImpl = globalThis.fetch, log = console } = {}) 
 
     async function call(method, path, body, { retried = false } = {}) {
         if (!enabled) throw new AiError(503, 'vision.ai_unavailable', 'OpenVibe.AI is not configured: OV_OAUTH_CLIENT_SECRET is unset or OV_AI_URL is empty');
+        const privateClip = method === 'POST' && path === '/v1/embeddings' && body?.model === PRIVATE_CLIP_MODEL;
+        if (privateClip && !privateClipOrigin(ai.url)) throw new AiError(503, 'vision.ai_unavailable', 'Private CLIP requires the OpenVibe.AI first-party origin');
         let headers;
         try { headers = { Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}), ...(await tokenClient.authHeaders()) }; }
         catch { throw new AiError(502, 'vision.ai_token_failed', 'OpenVibe.Network did not issue an AI token for Vision'); }
@@ -76,6 +88,7 @@ function createAi({ config, fetchImpl = globalThis.fetch, log = console } = {}) 
         try {
             res = await fetchImpl(`${String(ai.url).replace(/\/+$/, '')}${path}`, {
                 method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(ai.timeoutMs),
+                ...(privateClip ? { redirect: 'error', cache: 'no-store' } : {}),
             });
         } catch (err) {
             throw new AiError(502, 'vision.ai_unreachable', err && err.name === 'TimeoutError' ? 'OpenVibe.AI did not answer in time' : 'OpenVibe.AI could not be reached');
@@ -196,4 +209,4 @@ function createAi({ config, fetchImpl = globalThis.fetch, log = console } = {}) 
     return { enabled, answer, offeredModels, offeredModelsCached, call, tokenClient };
 }
 
-module.exports = { createAi, AiError, TASK_PROMPTS, NO_IDENTITY };
+module.exports = { createAi, AiError, TASK_PROMPTS, NO_IDENTITY, PRIVATE_CLIP_MODEL };

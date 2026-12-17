@@ -323,6 +323,17 @@ For private index, watch and moments, a service capability alone does not assert
 
 `npm run models:fetch` is an explicit, revision-pinned download into `${DATA_DIR:-data}/models`. It fetches quantized ONNX CLIP ViT-B/32 (`Xenova/clip-vit-base-patch32`, derived from OpenAI CLIP) and DETR ResNet-50 (`Xenova/detr-resnet-50`, derived from Facebook DETR). The local model loader never downloads weights during a request. Missing weights return 503 for model-dependent operations; histogram-only scene change remains available. CLIP code and model are listed as MIT, but the original checkpoint's weight licence has an [open clarification request](https://huggingface.co/openai/clip-vit-base-patch32/discussions/72); confirm this before commercial distribution. DETR model and weights are [Apache 2.0](https://huggingface.co/facebook/detr-resnet-50). We use DETR rather than Ultralytics (AGPL) or RF-DETR Nano because a supported local Transformers.js ONNX export exists for DETR. `@huggingface/transformers` is Apache 2.0. Tesseract is Apache 2.0.
 
+CLIP uses those local weights by default. `VISION_CLIP_VIA_AI=1` opts into
+OpenVibe.AI's fixed `local/clip-vit-b-32` route for text and prepared JPEGs.
+It accepts only verified local, no-retention results with 512 dimensions and
+does not fall back to other models or providers. The private relay admits
+only `https://ai.openvibe.services` or a numeric loopback AI origin, without
+redirects. Enable it only after Network issues Vision the `ai.embed.clip`
+namespace, AI serves the private route, and the managed Link node serves
+this release's hardened loopback CLIP encoder with the pinned weights.
+Do not enable it just because the flag is available; validate text/image
+comparability and the unavailable path in staging first.
+
 Private embeddings are JSON vectors in PostgreSQL, scored in JavaScript after a mandatory `owner` filter. Vision has no pgvector migration or extension requirement. The v1 search cap is 5,000 items per owner.
 
 Offer discovery is configured by `VISION_DEALS_SEARCH_URL` and `VISION_SHOES_SEARCH_URL`, both fixed operator URLs returning JSON `{offers:[{title,url,price?}]}` or `{results:[...]}`. Deals currently exposes public `GET /api/v1/offers` without a query filter, and its `/search?q=` is an HTML page; open.shoes has no implemented API in this workspace yet. Until those rooms expose a structured search endpoint, `/product` returns the description and embedding with an empty `offers` list and a warning. It does not fabricate matches.
