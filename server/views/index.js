@@ -144,8 +144,8 @@ function formError(message) {
 
 function imageFields({ imageUrl = '', values = {} } = {}) {
     return `<fieldset class="vi-picture"><legend>Picture</legend><div class="vi-field-grid vi-picture-grid">
-<label class="vi-field"><span>Upload an image</span><input type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff,image/avif"></label>
-<label class="vi-field"><span>…or a public image URL</span><input type="url" name="image_url" value="${esc(imageUrl || values.image_url || '')}" placeholder="https://openvibe.media/o/med_…" maxlength="2048"></label>
+<div class="vi-picture-cell"><label class="vi-field"><span>Upload an image</span><input type="file" name="image" accept="image/png,image/jpeg,image/webp,image/gif,image/bmp,image/tiff,image/avif"></label></div>
+<div class="vi-picture-cell"><label class="vi-field"><span>…or a public image URL</span><input type="url" name="image_url" value="${esc(imageUrl || values.image_url || '')}" placeholder="https://openvibe.media/o/med_…" maxlength="2048"></label></div>
 </div></fieldset>`;
 }
 
