@@ -452,3 +452,11 @@ html[data-ov-motion=off] .vi-task:hover{transform: none}
 
 /* Task 106 (12-16): the shared upload picker keeps one visible keyboard stop (#1236, #2068, #2191, #2288, #2312). */
 .ov-upload .ov-upload__input { display: none !important; }
+
+/* UI notes #2069/#2189/#2289 (12-17): /ask groups upload and URL as two ways to supply the picture and keeps the
+   form a readable width, so the URL gets room and Question stops stretching across the page. */
+#vi-ask .vi-form { max-width: 820px; }
+.vi-picture { border: 0; margin: 0; padding: 0; min-width: 0; }
+.vi-picture legend { padding: 0; margin-bottom: 6px; font-size: .8125rem; font-weight: 700; color: var(--text-secondary, #96a7c2); }
+.vi-picture-grid { grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); }
+@media (max-width: 640px) { .vi-picture-grid { grid-template-columns: minmax(0, 1fr); } }
