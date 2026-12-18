@@ -7,12 +7,13 @@ const { createClipServer, MAX_IMAGE_BYTES } = require('../server/vision/clip-ser
 
 (async () => {
     const seen = [];
+    const warnings = [];
     const fake = { text: async (q) => { seen.push(['text', q]); return [1, 0, 0]; }, image: async (b) => { seen.push(['image', b.length]); return [0, 1, 0]; } };
     let broken = false;
-    const server = createClipServer({ clip: async () => { if (broken) throw new Error('weights missing'); return fake; }, log: { warn() {} } });
+    const server = createClipServer({ clip: async () => { if (broken) throw new Error('private fixture data'); return fake; }, log: { warn(...args) { warnings.push(args.join(' ')); } } });
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const base = `http://127.0.0.1:${server.address().port}`;
-    const post = async (body) => { const r = await fetch(`${base}/v1/embeddings`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
+    const post = async (body) => { const r = await fetch(`${base}/v1/embeddings`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return { status: r.status, cache: r.headers.get('cache-control'), json: await r.json() }; };
     try {
         const models = await (await fetch(`${base}/v1/models`)).json();
         assert.deepStrictEqual(models.data.map((m) => m.id), ['clip-vit-b-32']);
@@ -20,6 +21,7 @@ const { createClipServer, MAX_IMAGE_BYTES } = require('../server/vision/clip-ser
         const png = Buffer.from('89504e470d0a1a0a', 'hex').toString('base64');
         const ok = await post({ model: 'clip-vit-b-32', input: ['a red car', { image: `data:image/png;base64,${png}` }, { text: 'a dog' }] });
         assert.strictEqual(ok.status, 200);
+        assert.strictEqual(ok.cache, 'no-store');
         assert.deepStrictEqual(ok.json.data.map((d) => [d.index, d.embedding]), [[0, [1, 0, 0]], [1, [0, 1, 0]], [2, [1, 0, 0]]], 'one vector per item, in order');
         assert.deepStrictEqual(seen, [['text', 'a red car'], ['image', 8], ['text', 'a dog']]);
         assert.strictEqual(ok.json.model, 'clip-vit-b-32');
@@ -33,7 +35,9 @@ const { createClipServer, MAX_IMAGE_BYTES } = require('../server/vision/clip-ser
         broken = true;
         const failed = await post({ input: ['x'] });
         assert.strictEqual(failed.status, 503);
-        assert.match(failed.json.error.message, /weights missing/);
+        assert.strictEqual(failed.cache, 'no-store');
+        assert.strictEqual(failed.json.error.message, 'the model failed');
+        assert.deepStrictEqual(warnings, ['[clip-server] embedding failed']);
         broken = false;
         assert.strictEqual((await post({ input: ['again'] })).status, 200, 'a failure does not block the line');
         console.log('clip-server: texts and images in, one vector each, errors named');
