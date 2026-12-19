@@ -128,12 +128,19 @@ function createApi(ctx) {
     // Out of the owner's index again (12-11, plan 3.3c: Pics' "Find it later" can be turned off). Idempotent: removed false
     // when it was not there.
     r.delete('/index/:item_id', principal.requireCapability('vision.media.find'), ownerOnly, (req, res) => run(res, async () => ({ answer: await networkTools.unindex(owner(req), req.params.item_id) })));
+    const objectOf = (v) => {
+        const raw = Array.isArray(v) ? v[0] : v;
+        return raw == null || raw === '' ? null : String(raw);
+    };
     r.get('/find', principal.requireCapability('vision.media.find'), ownerOnly, (req, res) => run(res, async () => {
         const q = String(req.query.q || '').trim();
         if (!q || q.length > 500) throw new VisionError(400, 'vision.invalid_query', 'q must contain 1–500 characters');
-        return { answer: await networkTools.find(owner(req), q) };
+        return { answer: await networkTools.find(owner(req), q, { object: objectOf(req.query.object ?? req.query.media) }) };
     }));
-    r.post('/find', principal.requireCapability('vision.media.find'), ownerOnly, attachUpload, noRemoteSource, (req, res) => run(res, async () => ({ answer: await networkTools.find(owner(req), await imageOf(req)) })));
+    r.post('/find', principal.requireCapability('vision.media.find'), ownerOnly, attachUpload, noRemoteSource, (req, res) => run(res, async () => {
+        const b = bodyOf(req);
+        return { answer: await networkTools.find(owner(req), await imageOf(req), { object: objectOf(b.object ?? b.media) }) };
+    }));
     r.post('/receipt', principal.requireCapability('vision.receipt.read'), attachUpload, (req, res) => run(res, async () => ({ answer: await networkTools.readReceipt(await imageOf(req), bodyOf(req).fallback === true || bodyOf(req).fallback === 'true') }), 201));
     r.post('/product', principal.requireCapability('vision.product.match'), attachUpload, (req, res) => run(res, async () => ({ answer: await networkTools.product(await imageOf(req), bodyOf(req).allow_rerank === true || bodyOf(req).allow_rerank === 'true') }), 201));
     r.post('/watch', principal.requireCapability('vision.camera.watch'), ownerOnly, attachUpload, noRemoteSource, (req, res) => run(res, async () => {

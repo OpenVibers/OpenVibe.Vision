@@ -23,8 +23,8 @@ const TOOLS = Object.freeze([
     { name: 'vision.identify_plant', description: 'Name a plant (common and scientific), with confidence and whether it is commonly poisonous.', inputSchema: input(image) },
     { name: 'vision.identify_landmark', description: 'Name a landmark, building or place, with confidence. Never identifies a person.', inputSchema: input(image) },
     { name: 'vision.screenshot_components', description: 'Break a screenshot of an app or page into its interface components, with the HTML element or ARIA role for each.', inputSchema: input(image) },
-    { name: 'vision.find_similar', description: 'Search your private visual index by image.', inputSchema: input({ image: image.image }, ['image']) },
-    { name: 'vision.search_my_media', description: 'Search your private visual index by words.', inputSchema: input({ query: { type: 'string' } }, ['query']) },
+    { name: 'vision.find_similar', description: 'Search your private visual index by image. Optional object (med_…) limits the search to the frames you indexed for that Media object.', inputSchema: input({ image: image.image, object: { type: 'string' } }, ['image']) },
+    { name: 'vision.search_my_media', description: 'Search your private visual index by words. Optional object (med_…) limits the search to the frames you indexed for that Media object.', inputSchema: input({ query: { type: 'string' }, object: { type: 'string' } }, ['query']) },
     { name: 'vision.describe_clip', description: 'Find scene changes and moments in your own frames.', inputSchema: input({ frames: { type: 'array', items: { type: 'object' } }, prompts: { type: 'array', items: { type: 'string' } } }, ['frames']) },
     { name: 'vision.detect_objects', description: 'Detect requested object classes in a source you own.', inputSchema: input({ image: image.image, classes: { type: 'array', items: { type: 'string' } }, source_ref: { type: 'string' } }, ['image', 'classes']) },
     { name: 'vision.blur_faces', description: 'Blur faces without identifying anyone.', inputSchema: input(image) },
@@ -102,10 +102,10 @@ async function invoke(name, args, req, ctx) {
         case 'vision.translate_sign': return { answer: await vision.ask({ ...request, image: await load(), task: 'translate', question: 'Translate the visible sign text.', mode: 'ai', lang: args.lang }) };
         case 'vision.meal': case 'vision.describe_surroundings': case 'vision.identify_plant': case 'vision.identify_landmark': case 'vision.screenshot_components':
             return { answer: await vision.ask({ ...request, image: await load(), task: PROMPTED_TOOL[name], question: '', mode: 'ai' }) };
-        case 'vision.find_similar': return { answer: await networkTools.find(subject, await loadPrivate()) };
+        case 'vision.find_similar': return { answer: await networkTools.find(subject, await loadPrivate(), { object: args.object }) };
         case 'vision.search_my_media': {
             if (typeof args.query !== 'string' || !args.query.trim() || args.query.length > 500) throw new Error('query must contain 1–500 characters');
-            return { answer: await networkTools.find(subject, args.query) };
+            return { answer: await networkTools.find(subject, args.query, { object: args.object }) };
         }
         case 'vision.describe_clip': {
             if (!Array.isArray(args.frames) || !args.frames.length || args.frames.length > 30) throw new Error('send 1–30 frames');

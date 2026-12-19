@@ -46,14 +46,27 @@ function createNetworkTools({ s, ai, ocr, models, config, fetchImpl = fetch }) {
         const n = Number(out && (out.rowCount ?? out.changes ?? (Array.isArray(out) ? out.length : 0))) || 0;
         return { item_id: itemId, removed: n > 0 };
     }
-    async function find(owner, query) {
+    /**
+     * Owner-only visual search. With `object` (a Media object id `med_…`), only the owner's rows
+     * indexed for that Media object are searched: item ids equal the object id or `med_…:…`
+     * (Media/Search index an object's frames with that prefix). The owner predicate is mandatory
+     * on every read; a person searching their own index is the consent, and nobody else's rows
+     * are ever selected or returned.
+     */
+    async function find(owner, query, opts = {}) {
         const start = Date.now();
+        const object = opts && opts.object != null && opts.object !== '' ? opts.object : null;
+        if (object != null && (typeof object !== 'string' || !/^med_[0-9A-HJKMNP-TV-Z]{26}$/.test(object))) {
+            throw new VisionError(400, 'vision.invalid_query', 'object must be a Media object id (med_…)');
+        }
         const vector = typeof query === 'string' ? await (await models.clip()).text(query) : await (await models.clip()).image(query.buffer);
         // The owner predicate is mandatory on every DB read. JS cosine is the v1 pgvector-free scoring path.
-        const rows = await s.db.many('SELECT item_id,result_url,embedding FROM vision_private_index WHERE owner=$1 ORDER BY created_at DESC LIMIT 5000', [owner]);
+        const rows = object
+            ? await s.db.many("SELECT item_id,result_url,embedding FROM vision_private_index WHERE owner=$1 AND (item_id=$2 OR (substr(item_id,1,length($2))=$2 AND substr(item_id,length($2)+1,1)=':')) ORDER BY created_at DESC LIMIT 5000", [owner, object])
+            : await s.db.many('SELECT item_id,result_url,embedding FROM vision_private_index WHERE owner=$1 ORDER BY created_at DESC LIMIT 5000', [owner]);
         const results = rows.map((r) => ({ item_id: r.item_id, result_url: r.result_url, score: models.cosine(vector, r.embedding) }))
             .filter((r) => Number.isFinite(r.score)).sort((a, b) => b.score - a.score).slice(0, 30);
-        return { results, receipt: receipt('local', 'CLIP ViT-B/32 q8', Date.now() - start, results[0]?.score ?? null, 'query not stored; indexed embeddings stored') };
+        return { results, ...(object ? { object_id: object } : {}), receipt: receipt('local', 'CLIP ViT-B/32 q8', Date.now() - start, results[0]?.score ?? null, 'query not stored; indexed embeddings stored') };
     }
     async function readReceipt(image, allowFallback) {
         const start = Date.now();
