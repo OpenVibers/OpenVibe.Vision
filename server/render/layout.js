@@ -18,6 +18,8 @@ const { isStaff } = require('../identity/staff');
 const NETWORK_URL = 'https://openvibe.network';
 const SITE_NAME = 'OpenVibe.Vision';
 const TAGLINE = 'See with the best model for the job.';
+// The one shared home summary: the layout fallback, the served home route and discovery all serve this text.
+const DEFAULT_DESCRIPTION = 'OpenVibe.Vision reads images and checks pages. Local face detection and blur are open; identifying matches require separate consent for each purpose.';
 const PUBLIC_DIR = path.join(__dirname, '..', '..', 'public');
 const NAV = [
     { label: 'Home', href: '/' },
@@ -80,7 +82,7 @@ function renderPage(o) {
         title: o.title || `${TAGLINE.replace(/\.$/, '')} · ${SITE_NAME}`,
         titleSuffix: o.title ? ` · ${SITE_NAME}` : '',
         siteName: SITE_NAME,
-        description: o.description || 'OpenVibe.Vision reads images and checks pages. Local face detection and blur are open; identifying matches require separate consent for each purpose.',
+        description: o.description || DEFAULT_DESCRIPTION,
         canonical,
         robots: o.index ? 'index, follow' : 'noindex, nofollow',
         jsonLd: (o.jsonLd || []).filter(Boolean),
@@ -130,4 +132,4 @@ function send(res, status, o) {
     res.status(status).type('html').send(renderPage(o));
 }
 
-module.exports = { renderPage, send, asset, assetVersion, setRelease, SITE_NAME, TAGLINE, NETWORK_URL, NAV };
+module.exports = { renderPage, send, asset, assetVersion, setRelease, SITE_NAME, TAGLINE, DEFAULT_DESCRIPTION, NETWORK_URL, NAV };

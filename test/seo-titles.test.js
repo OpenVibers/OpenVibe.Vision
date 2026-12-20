@@ -44,6 +44,12 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             assert.ok(llms.text.includes(`> ${SHARED}`), 'llms.txt summary is the shared summary');
         });
 
+        await check('the layout fallback and discovery share one description constant', async () => {
+            const { DEFAULT_DESCRIPTION } = require('../server/render/layout');
+            assert.strictEqual(DEFAULT_DESCRIPTION, SHARED);
+            assert.strictEqual(DESCRIPTION, DEFAULT_DESCRIPTION);
+        });
+
         await check('layout defaults match the served home head', async () => {
             const html = String(renderPage({ config, index: true, viewer: { kind: 'anonymous' }, path: '/', body: '<p>x</p>' }));
             assert.strictEqual(titleOf(html), 'See with the best model for the job · OpenVibe.Vision');
