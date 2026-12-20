@@ -27,6 +27,7 @@ const TASKS = new Set(['ask', 'describe', 'identify', 'count', 'translate', 'ocr
 // always goes to the routed model: the local OCR reader cannot answer them.
 const PROMPTED = new Set(['meal', 'surroundings', 'plant', 'landmark', 'components']);
 const READ_RE = /\b(read|say|says|said|text|word|words|label|labels|sign|signs|receipt|receipts|handwriting|ocr|written|print|printed|translate|translation|caption|menu|address|number)\b/i;
+const NON_RETAINING_FALLBACK_DETAIL = 'fallback cannot be combined with retain=false: OpenVibe.AI stores the text it answers; use the local reader without fallback or omit retain to allow the AI fallback';
 
 function isReadTask(task, question) {
     if (task === 'ocr') return true;
@@ -49,6 +50,7 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
         return ocr.recognize(image.buffer, { lang }).then((r) => ({
             engine: 'local',
             ok: Boolean(r.ok && String(r.text || '').trim()),
+            readOk: Boolean(r.ok),
             text: r.ok ? String(r.text || '').trim() : null,
             model: r.ok ? 'tesseract' : null,
             provider: 'local',
@@ -139,18 +141,54 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
         return { ...saved, engine: chosen.engine, confidence: chosen.confidence == null ? null : chosen.confidence };
     }
 
-    /** OCR: local first; `fallback: true` asks AI only when the local reader found nothing usable. */
-    async function ocrImage({ requester, subject = null, image, lang = null, fallback = false, model = null }) {
+    /**
+     * OCR: local first; `fallback: true` asks AI only when the local reader found nothing usable.
+     * `retain: false` is a non-retaining read: no vision_answers row (no text, words or image metadata is
+     * stored) and the result carries id:null, retained:false and the same fields consumers need. A local pass
+     * that ran cleanly but found no text is a confirmed blank (201 blank:true, empty:true) for a non-retaining
+     * read; the default retained read keeps its existing 502 for that case. Non-retaining OCR does not permit
+     * the AI fallback: OpenVibe.AI stores the text it answers, so `fallback: true` with `retain: false` is
+     * refused with a 400 before OCR or AI runs.
+     */
+    async function ocrImage({ requester, subject = null, image, lang = null, fallback = false, model = null, retain = true }) {
+        const wantsFallback = fallback === true || fallback === '1' || fallback === 'true';
+        const retainResult = !(retain === false || retain === 0 || retain === 'false' || retain === '0');
+        if (wantsFallback && !retainResult) {
+            throw new VisionError(400, 'vision.invalid_request', NON_RETAINING_FALLBACK_DETAIL);
+        }
         const started = Date.now();
+        const mode = wantsFallback ? 'auto' : 'local';
         const local = await localResult(image, 'ocr', { lang, startedAt: started });
         let chosen = local;
-        if ((!local.ok || !String(local.text || '').trim()) && fallback) {
+        if ((!local.ok || !String(local.text || '').trim()) && wantsFallback) {
             if (ai.enabled) chosen = await aiResult(image, 'ocr', { question: 'Read all visible text verbatim.', model });
             if (!chosen.ok && local.ok) chosen = local;
         }
+        let confirmedBlank = false;
         if (!chosen.ok) {
-            const status = chosen.errorCode === 'vision.ai_unavailable' || chosen.errorCode === 'vision.ocr_unavailable' ? 503 : 502;
-            throw new VisionError(status, chosen.errorCode || 'vision.ocr_failed', chosen.detail || 'no local OCR text was found');
+            if (!retainResult && chosen === local && local.readOk) {
+                confirmedBlank = true;
+            } else {
+                const status = chosen.errorCode === 'vision.ai_unavailable' || chosen.errorCode === 'vision.ocr_unavailable' ? 503 : 502;
+                throw new VisionError(status, chosen.errorCode || 'vision.ocr_failed', chosen.detail || 'no local OCR text was found');
+            }
+        }
+        const latencyMs = Math.max(0, Math.round(Date.now() - started));
+        const createdAt = new Date().toISOString();
+        if (confirmedBlank) {
+            const answer = {
+                engine: 'local', model: 'tesseract', provider: 'local', route: 'local.ocr',
+                reason: 'the local OCR reader found no text', confidence: 0, words: [],
+            };
+            return {
+                id: null, task: 'ocr', question: null, mode,
+                source: image.source, source_url: image.sourceUrl || null,
+                image_sha256: image.sha256, image_mime: image.mime, image_bytes: image.bytes,
+                text: '', blank: true, empty: true, answer,
+                model: 'tesseract', engine: 'local', confidence: 0,
+                provider: 'local', route: 'local.ocr', reason: answer.reason,
+                cost_usd: 0, latency_ms: latencyMs, created_at: createdAt, retained: false,
+            };
         }
         const text = chosen.text;
         const answer = {
@@ -160,10 +198,24 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
             ...(chosen.words && chosen.words.length ? { words: chosen.words.slice(0, 500) } : {}),
             ...(chosen.runId ? { run_id: chosen.runId } : {}),
         };
+        if (!retainResult) {
+            if (chosen.engine === 'local' && !Array.isArray(answer.words)) answer.words = [];
+            return {
+                id: null, task: 'ocr', question: null, mode,
+                source: image.source, source_url: image.sourceUrl || null,
+                image_sha256: image.sha256, image_mime: image.mime, image_bytes: image.bytes,
+                text, answer,
+                model: chosen.model, engine: chosen.engine,
+                provider: chosen.provider, route: chosen.route, reason: answer.reason,
+                confidence: chosen.confidence == null ? null : chosen.confidence,
+                cost_usd: Math.max(0, Number(chosen.costUsd) || 0),
+                latency_ms: latencyMs, created_at: createdAt, retained: false,
+            };
+        }
         const saved = await store.saveAnswer({
-            subject, requester, task: 'ocr', question: null, mode: fallback ? 'auto' : 'local', image,
-            text, answer, model: chosen.model, provider: chosen.provider, route: chosen.route, reason: answer.reason,
-            costUsd: chosen.costUsd, latencyMs: Date.now() - started,
+            subject, requester, task: 'ocr', question: null, mode,
+            image, text, answer, model: chosen.model, provider: chosen.provider, route: chosen.route, reason: answer.reason,
+            costUsd: chosen.costUsd, latencyMs,
         });
         return { ...saved, engine: chosen.engine, confidence: chosen.confidence == null ? null : chosen.confidence };
     }
@@ -261,4 +313,4 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
     return { ask, ocr: ocrImage, compare, reviewUi, isReadTask, TASKS };
 }
 
-module.exports = { createVision, VisionError, isReadTask, asTask, TASKS };
+module.exports = { createVision, VisionError, isReadTask, asTask, TASKS, NON_RETAINING_FALLBACK_DETAIL };

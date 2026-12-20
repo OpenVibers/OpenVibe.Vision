@@ -20,7 +20,9 @@ overflow, cut-off text, low contrast, overlap and layering faults as JSON. Face 
 - **Ask a picture.** Describe, read, identify, count, translate. Upload a file, send a data URL, or paste a public
   image URL. Every answer reports the engine, model, provider, route, why it was chosen, the cost and the latency.
 - **OCR with a local engine first.** Tesseract 5 runs on this host; no image leaves it and no model is called. An
-  AI fallback is opt-in (`fallback=1`) and runs only when the local pass found no usable text.
+  AI fallback is opt-in (`fallback=1`) and runs only when the local pass found no usable text on a retained read.
+  `retain=false` is local-only: `fallback=1` with `retain=false` is refused with 400 `vision.invalid_request`
+  because OpenVibe.AI stores the text it answers.
 - **Compare models side by side.** One image, the local reader and one to three AI model hints. AI's router is the
   authority: `requested_model` is only the hint, `model`/`provider` are what AI says answered. Each sample records
   cost and latency; `GET /api/v1/benchmarks` aggregates them with no subject or answer text.
@@ -162,14 +164,14 @@ must hold the route's capability (403 `capability.denied`).
 | Route | What it does |
 |---|---|
 | `POST /api/v1/ask` (alias `POST /api/v1/describe`) | `{ task?, question, mode?, lang?, model?, image_url? }` or multipart `image`; returns `{ answer }`. A read question is local-first, otherwise AI. |
-| `POST /api/v1/ocr` | multipart/data URL/URL; `{ fallback?, lang?, model? }`; returns the OCR row with `text`, `answer.confidence`, `answer.words`, cost 0. |
+| `POST /api/v1/ocr` | multipart/data URL/URL; `{ fallback?, lang?, model?, retain? }`; returns the OCR row with `text`, `answer.confidence`, `answer.words`, cost 0. `retain=false` stores no `vision_answers` row and publishes no result event: the 201 result is ephemeral with `id: null`, `retained: false`, and a confirmed empty local read is `{ text: "", blank: true, empty: true }` (default `retain=true` keeps the saved row and its 502 for a blank read). Non-retaining OCR is local-only: `fallback=true` with `retain=false` is refused with 400 `vision.invalid_request` before any OCR or AI call, because OpenVibe.AI stores the text it answers. |
 | `POST /api/v1/compare` | `{ task?, question?, models?: string[] }` plus an image; returns `{ answer, compare }`, one row per engine. |
 | `POST /api/v1/ui-check` | `{ html }`, `{ url }`, or a screenshot plus `{ viewport: { w, h } }`; returns `{ check }` with `findings`, `counts`, `severity`, `warnings`. |
 | `GET /api/v1/answers/:id` | one saved answer: its owner, or a service holding `vision.image.ask`. |
 | `GET /api/v1/ui-checks/:id` | one saved UI check: its owner, or a service holding `vision.ui.check`. |
 | `GET /api/v1/models` | AI's offered `provider:model` hints and the local engine. No subject data. |
 | `GET /api/v1/benchmarks?task=&limit=` | aggregate compare samples: task, engine, provider, model, samples, mean latency, mean cost. No subject or answer text. |
-| `GET /api/v1/ping`, `/api/health`, `/api/ready`, `/release.json`, `/metrics` | service endpoints; readiness and metrics are truthful, metrics loopback-only. |
+| `GET /api/v1/ping`, `/api/health`, `/api/ready`, `/release.json`, `/metrics` | service endpoints; `/ping` returns `{ ok, service, capabilities: { non_retaining_ocr: true } }`; readiness and metrics are truthful, metrics loopback-only. |
 | `POST /api/v1/review` | `{ image_url }`, an image, or `{ text }` plus `{ object_type, object_id, owner_subject?, preview_url? }`; returns `{ category, plain_words, action, public, status, review, report? }`. Exactly one of `fine`, `sex_acts`, `minor_sexual`. |
 | `GET /api/v1/review?category=&status=` | the operator's queue (staff or `vision.review.read`); `GET /api/v1/review/:id` is the owner's or staff's single row. |
 | `POST /api/v1/review/:id/decide` | staff or `vision.review.decide`: `{ category }` must be one of the same three. |

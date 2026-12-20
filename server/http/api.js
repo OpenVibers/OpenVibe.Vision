@@ -3,9 +3,12 @@
 /**
  * /api/v1 — OpenVibe.Vision's JSON API.
  *
- *   GET  /ping
+ *   GET  /ping                   `{ ok, service, capabilities: { non_retaining_ocr: true } }`
  *   POST /ask                    one image and a question: local OCR first, then OpenVibe.AI
- *   POST /ocr                    the local Tesseract reader; `fallback=1` asks AI only when it finds no text
+ *   POST /ocr                    the local Tesseract reader; `fallback=1` asks AI only when it finds no text;
+ *                                `retain=false` returns an ephemeral local result with no saved row or result
+ *                                event; `fallback=1` with `retain=false` is refused (400 vision.invalid_request)
+ *                                because OpenVibe.AI stores the text it answers
  *   POST /compare                local OCR vs one or more AI model hints, side by side, with cost and latency
  *   POST /ui-check               overflow, cut-off, contrast, overlap and layering faults from html, url or image
  *   GET  /answers/:id            one saved answer (its owner, or a service holding vision.image.ask)
@@ -22,7 +25,7 @@ const multer = require('multer');
 const { http } = require('openvibe-contracts');
 const { asyncRouter } = require('./router');
 const { loadImage } = require('../vision/images');
-const { VisionError } = require('../vision/service');
+const { VisionError, NON_RETAINING_FALLBACK_DETAIL } = require('../vision/service');
 const { CATEGORIES, validPreviewUrl } = require('../vision/review');
 const { isStaff } = require('../identity/staff');
 
@@ -96,8 +99,10 @@ function createApi(ctx) {
     async function run(res, fn, status = 200) {
         try {
             const out = await fn();
-            await eventPublisher.result(res.req, out);
-            await eventPublisher.alert(res.req, out);
+            if (!out || out.retained !== false) {
+                await eventPublisher.result(res.req, out);
+                await eventPublisher.alert(res.req, out);
+            }
             return res.status(status).json(out);
         } catch (err) {
             if (err instanceof VisionError) {
@@ -112,7 +117,7 @@ function createApi(ctx) {
         }
     }
 
-    r.get('/ping', (_req, res) => res.json({ ok: true, service: config.service }));
+    r.get('/ping', (_req, res) => res.json({ ok: true, service: config.service, capabilities: { non_retaining_ocr: true } }));
 
     // Private tools use the verified owner user token as the caller. Rooms should forward a delegated user token;
     // a bare service capability cannot assert ownership of private media.
@@ -157,15 +162,19 @@ function createApi(ctx) {
     }, 201));
 
     // ── OCR: local first, anonymous local calls allowed ─────
+    // Non-retaining OCR is local-only: OpenVibe.AI stores the text it answers, so fallback+retain=false is
+    // refused with a 400 before any image load, OCR, AI call, store write or event.
     r.post('/ocr', attachUpload, principal.optional('vision.text.read', { allowAnonymous: true }), async (req, res) => {
         const b = bodyOf(req);
         const fallback = b.fallback === true || b.fallback === '1' || b.fallback === 'true';
+        const retain = !(b.retain === false || b.retain === 0 || b.retain === 'false' || b.retain === '0');
         if (req.principal.kind === 'anonymous' && fallback) return problem(res, 401, 'token.required', 'AI fallback needs a signed-in person or a service token holding vision.text.read');
+        if (fallback && !retain) return problem(res, 400, 'vision.invalid_request', NON_RETAINING_FALLBACK_DETAIL);
         return run(res, async () => {
             const image = await imageOf(req);
             return await vision.ocr({
                 requester: req.principal.requester || 'anonymous', subject: isPerson(req) ? req.principal.subject : null,
-                image, lang: b.lang, fallback, model: b.model,
+                image, lang: b.lang, fallback, model: b.model, retain,
             });
         }, 201);
     });
