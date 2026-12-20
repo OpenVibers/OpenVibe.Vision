@@ -25,7 +25,7 @@ const express = require('express');
 const multer = require('multer');
 const seo = require('openvibe-shared/seo');
 const { asyncRouter } = require('./router');
-const { createDiscoveryRoutes, homeJsonLd } = require('./discovery');
+const { createDiscoveryRoutes, homeJsonLd, DESCRIPTION } = require('./discovery');
 const { sameOrigin } = require('./principal');
 const { loadImage } = require('../vision/images');
 const { check: uiCheck } = require('../vision/ui-check');
@@ -108,7 +108,7 @@ function createPageRoutes(ctx) {
         const home = views.home({ signedIn: Boolean(signedIn(req)), ai: ai.enabled, benchmarks });
         return page(req, res, {
             index: true, cache: PUBLIC_CACHE, title: null,
-            description: 'Ask a picture, read text, check a page, find your images and use local face privacy tools with consent for personal matching.',
+            description: DESCRIPTION,
             jsonLd: homeJsonLd(config),
             body: raw(home.body),
             inlineStyles: home.inlineStyles,
