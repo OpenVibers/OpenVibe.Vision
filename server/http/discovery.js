@@ -13,7 +13,8 @@ const cache = require('openvibe-shared/cache-policy');
 const { asyncRouter } = require('./router');
 
 const SITE_NAME = 'OpenVibe.Vision';
-const DESCRIPTION = 'OpenVibe.Vision reads images and checks pages. Local face detection and blur are open; identifying matches require separate consent for each purpose.';
+const { DEFAULT_DESCRIPTION } = require('../render/layout');
+const DESCRIPTION = DEFAULT_DESCRIPTION;
 const DISALLOW = ['/auth/', '/api/', '/internal', '/metrics', '/a/', '/ui/'];
 
 function dayOf(ts) {
