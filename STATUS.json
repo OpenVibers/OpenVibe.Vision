@@ -10,11 +10,11 @@
   "domain": "openvibe.vision",
   "contracts": "openvibe-contracts v0.478.0",
   "sdk": "openvibe-sdk v0.226.0",
-  "shared": "openvibe-shared v4.468.0",
+  "shared": "openvibe-shared v4.476.0",
   "packages": [
     "openvibe-contracts v0.478.0",
     "openvibe-sdk v0.226.0",
-    "openvibe-shared v4.468.0"
+    "openvibe-shared v4.476.0"
   ],
   "capabilities": [
     "vision.image.ask",
@@ -97,5 +97,5 @@
     "deploy files"
   ],
   "deployment": "not deployed: the unit and nginx vhost are deploy/systemd/openvibe-vision.service and deploy/nginx/openvibe.vision.conf",
-  "updated": "2026-12-19"
+  "updated": "2026-12-20"
 }
