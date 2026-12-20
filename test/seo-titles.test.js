@@ -13,7 +13,7 @@ const { boot, check, done } = require('./helpers/boot');
 const { renderPage } = require('../server/render/layout');
 const { DESCRIPTION, homeJsonLd } = require('../server/http/discovery');
 
-const SHARED = 'OpenVibe.Vision reads images and checks pages. Local face detection and blur are open; identifying matches require separate, purpose-scoped consent.';
+const SHARED = 'OpenVibe.Vision reads images and checks pages. Local face detection and blur are open; identifying matches require separate consent for each purpose.';
 const config = { baseUrl: 'https://openvibe.vision', images: { maxMb: 10 } };
 const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 const titleOf = (html) => decode((html.match(/<title>([^<]*)<\/title>/) || [])[1] || '');
