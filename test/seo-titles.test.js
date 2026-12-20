@@ -1,0 +1,56 @@
+'use strict';
+/**
+ * M6-1: one shared home summary (≤160) serves the served home HTML/OG/X, the
+ * JSON-LD and the llms.txt summary; the default title leads with the tagline
+ * and carries the brand suffix. The home route previously passed its own
+ * explicit sentence while JSON-LD, llms and the layout fallback each used a
+ * different copy.
+ */
+delete process.env.NODE_USE_ENV_PROXY;
+process.env.NO_PROXY = '127.0.0.1,localhost';
+const assert = require('assert');
+const { boot, check, done } = require('./helpers/boot');
+const { renderPage } = require('../server/render/layout');
+const { DESCRIPTION, homeJsonLd } = require('../server/http/discovery');
+
+const SHARED = 'OpenVibe.Vision reads images and checks pages. Local face detection and blur are open; identifying matches require separate, purpose-scoped consent.';
+const config = { baseUrl: 'https://openvibe.vision', images: { maxMb: 10 } };
+const decode = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+const titleOf = (html) => decode((html.match(/<title>([^<]*)<\/title>/) || [])[1] || '');
+const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|property)="${name}" content="([^"]*)"`)) || [])[1] || '');
+
+(async () => {
+    const t = await boot();
+    try {
+        await check('the served home serves the shared summary and the suffixed tagline title', async () => {
+            const res = await t.get('/');
+            assert.strictEqual(res.status, 200);
+            assert.strictEqual(titleOf(res.text), 'See with the best model for the job · OpenVibe.Vision');
+            assert.ok(titleOf(res.text).length <= 60, 'home title fits 60');
+            assert.strictEqual(metaOf(res.text, 'og:title'), titleOf(res.text));
+            assert.strictEqual(metaOf(res.text, 'twitter:title'), titleOf(res.text));
+            assert.strictEqual(metaOf(res.text, 'description'), SHARED);
+            assert.strictEqual(metaOf(res.text, 'og:description'), SHARED);
+            assert.strictEqual(metaOf(res.text, 'twitter:description'), SHARED);
+            assert.ok(SHARED.length <= 160, `shared summary too long (${SHARED.length})`);
+            assert.ok(res.text.includes(SHARED), 'JSON-LD carries the shared summary');
+            assert.strictEqual(DESCRIPTION, SHARED);
+            assert.ok(JSON.stringify(homeJsonLd(config)).includes(SHARED), 'homeJsonLd carries the shared summary');
+        });
+
+        await check('served llms.txt summary is the shared summary', async () => {
+            const llms = await t.get('/llms.txt');
+            assert.strictEqual(llms.status, 200);
+            assert.ok(llms.text.includes(`> ${SHARED}`), 'llms.txt summary is the shared summary');
+        });
+
+        await check('layout defaults match the served home head', async () => {
+            const html = String(renderPage({ config, index: true, viewer: { kind: 'anonymous' }, path: '/', body: '<p>x</p>' }));
+            assert.strictEqual(titleOf(html), 'See with the best model for the job · OpenVibe.Vision');
+            assert.strictEqual(metaOf(html, 'description'), SHARED);
+        });
+    } finally {
+        await t.close?.();
+    }
+    done();
+})().catch((e) => { console.error(e); process.exit(1); });
