@@ -5,7 +5,8 @@
  *
  *   GET  /ping
  *   POST /ask                    one image and a question: local OCR first, then OpenVibe.AI
- *   POST /ocr                    the local Tesseract reader; `fallback=1` asks AI only when it finds no text
+ *   POST /ocr                    the local Tesseract reader; `fallback=1` asks AI only when it finds no text;
+ *                                `retain=false` returns an ephemeral result with no saved row or result event
  *   POST /compare                local OCR vs one or more AI model hints, side by side, with cost and latency
  *   POST /ui-check               overflow, cut-off, contrast, overlap and layering faults from html, url or image
  *   GET  /answers/:id            one saved answer (its owner, or a service holding vision.image.ask)
@@ -96,8 +97,10 @@ function createApi(ctx) {
     async function run(res, fn, status = 200) {
         try {
             const out = await fn();
-            await eventPublisher.result(res.req, out);
-            await eventPublisher.alert(res.req, out);
+            if (!out || out.retained !== false) {
+                await eventPublisher.result(res.req, out);
+                await eventPublisher.alert(res.req, out);
+            }
             return res.status(status).json(out);
         } catch (err) {
             if (err instanceof VisionError) {
@@ -160,12 +163,13 @@ function createApi(ctx) {
     r.post('/ocr', attachUpload, principal.optional('vision.text.read', { allowAnonymous: true }), async (req, res) => {
         const b = bodyOf(req);
         const fallback = b.fallback === true || b.fallback === '1' || b.fallback === 'true';
+        const retain = !(b.retain === false || b.retain === 0 || b.retain === 'false' || b.retain === '0');
         if (req.principal.kind === 'anonymous' && fallback) return problem(res, 401, 'token.required', 'AI fallback needs a signed-in person or a service token holding vision.text.read');
         return run(res, async () => {
             const image = await imageOf(req);
             return await vision.ocr({
                 requester: req.principal.requester || 'anonymous', subject: isPerson(req) ? req.principal.subject : null,
-                image, lang: b.lang, fallback, model: b.model,
+                image, lang: b.lang, fallback, model: b.model, retain,
             });
         }, 201);
     });

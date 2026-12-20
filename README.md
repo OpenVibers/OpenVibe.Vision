@@ -162,7 +162,7 @@ must hold the route's capability (403 `capability.denied`).
 | Route | What it does |
 |---|---|
 | `POST /api/v1/ask` (alias `POST /api/v1/describe`) | `{ task?, question, mode?, lang?, model?, image_url? }` or multipart `image`; returns `{ answer }`. A read question is local-first, otherwise AI. |
-| `POST /api/v1/ocr` | multipart/data URL/URL; `{ fallback?, lang?, model? }`; returns the OCR row with `text`, `answer.confidence`, `answer.words`, cost 0. |
+| `POST /api/v1/ocr` | multipart/data URL/URL; `{ fallback?, lang?, model?, retain? }`; returns the OCR row with `text`, `answer.confidence`, `answer.words`, cost 0. `retain=false` stores no `vision_answers` row and publishes no result event: the 201 result is ephemeral with `id: null`, `retained: false`, and a confirmed empty local read is `{ text: "", blank: true, empty: true }` (default `retain=true` keeps the saved row and its 502 for a blank read). |
 | `POST /api/v1/compare` | `{ task?, question?, models?: string[] }` plus an image; returns `{ answer, compare }`, one row per engine. |
 | `POST /api/v1/ui-check` | `{ html }`, `{ url }`, or a screenshot plus `{ viewport: { w, h } }`; returns `{ check }` with `findings`, `counts`, `severity`, `warnings`. |
 | `GET /api/v1/answers/:id` | one saved answer: its owner, or a service holding `vision.image.ask`. |
