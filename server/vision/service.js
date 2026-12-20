@@ -27,6 +27,7 @@ const TASKS = new Set(['ask', 'describe', 'identify', 'count', 'translate', 'ocr
 // always goes to the routed model: the local OCR reader cannot answer them.
 const PROMPTED = new Set(['meal', 'surroundings', 'plant', 'landmark', 'components']);
 const READ_RE = /\b(read|say|says|said|text|word|words|label|labels|sign|signs|receipt|receipts|handwriting|ocr|written|print|printed|translate|translation|caption|menu|address|number)\b/i;
+const NON_RETAINING_FALLBACK_DETAIL = 'fallback cannot be combined with retain=false: OpenVibe.AI stores the text it answers; use the local reader without fallback or omit retain to allow the AI fallback';
 
 function isReadTask(task, question) {
     if (task === 'ocr') return true;
@@ -145,15 +146,21 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
      * `retain: false` is a non-retaining read: no vision_answers row (no text, words or image metadata is
      * stored) and the result carries id:null, retained:false and the same fields consumers need. A local pass
      * that ran cleanly but found no text is a confirmed blank (201 blank:true, empty:true) for a non-retaining
-     * read; the default retained read keeps its existing 502 for that case.
+     * read; the default retained read keeps its existing 502 for that case. Non-retaining OCR does not permit
+     * the AI fallback: OpenVibe.AI stores the text it answers, so `fallback: true` with `retain: false` is
+     * refused with a 400 before OCR or AI runs.
      */
     async function ocrImage({ requester, subject = null, image, lang = null, fallback = false, model = null, retain = true }) {
+        const wantsFallback = fallback === true || fallback === '1' || fallback === 'true';
+        const retainResult = !(retain === false || retain === 0 || retain === 'false' || retain === '0');
+        if (wantsFallback && !retainResult) {
+            throw new VisionError(400, 'vision.invalid_request', NON_RETAINING_FALLBACK_DETAIL);
+        }
         const started = Date.now();
-        const retainResult = retain !== false;
-        const mode = fallback ? 'auto' : 'local';
+        const mode = wantsFallback ? 'auto' : 'local';
         const local = await localResult(image, 'ocr', { lang, startedAt: started });
         let chosen = local;
-        if ((!local.ok || !String(local.text || '').trim()) && fallback) {
+        if ((!local.ok || !String(local.text || '').trim()) && wantsFallback) {
             if (ai.enabled) chosen = await aiResult(image, 'ocr', { question: 'Read all visible text verbatim.', model });
             if (!chosen.ok && local.ok) chosen = local;
         }
@@ -306,4 +313,4 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
     return { ask, ocr: ocrImage, compare, reviewUi, isReadTask, TASKS };
 }
 
-module.exports = { createVision, VisionError, isReadTask, asTask, TASKS };
+module.exports = { createVision, VisionError, isReadTask, asTask, TASKS, NON_RETAINING_FALLBACK_DETAIL };

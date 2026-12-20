@@ -143,7 +143,7 @@ const cookieJar = (res) => res.headers.getSetCookie().map((c) => c.split(';')[0]
     await check('the API answers /ping and unknown routes are problem+json 404', async () => {
         const ping = await t.get('/api/v1/ping');
         assert.strictEqual(ping.status, 200);
-        assert.deepStrictEqual(ping.json(), { ok: true, service: 'vision' });
+        assert.deepStrictEqual(ping.json(), { ok: true, service: 'vision', capabilities: { non_retaining_ocr: true } });
         const gone = await t.get('/api/v1/nope');
         assert.strictEqual(gone.status, 404);
         assert.match(gone.headers.get('content-type'), /application\/problem\+json/);
