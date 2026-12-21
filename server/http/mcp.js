@@ -4,7 +4,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const { loadImage } = require('../vision/images');
 const { check } = require('../vision/ui-check');
-const { sameOrigin } = require('./principal');
+const { sameOrigin, LIVE_OCR_SOCKET_ONLY, ordinaryOcrDenied } = require('./principal');
 
 // Both MCP eras on one endpoint (openvibe-sdk/mcp, as Network, Design, Tools, Compare, Services and Finance serve them):
 // a request naming 2026-07-28 in params._meta is served statelessly (server/discover, resultType, ttlMs and cacheScope,
@@ -76,7 +76,11 @@ function access(req, name, ctx, args = {}) {
     const p = req.principal;
     if (policy === 'person' && !owner(req)) return 'A verified owner user token is required.';
     if (p.kind === 'user') return p.viaSession && !sameOrigin(req, ctx.config.baseUrl) ? 'A signed-in change must come from Vision.' : null;
-    if (p.kind === 'service') return cap && !ctx.principal.granted(p, cap) ? `${cap} not granted.` : null;
+    if (p.kind === 'service') {
+        if (cap && !ctx.principal.granted(p, cap)) return `${cap} not granted.`;
+        if (name === 'vision.read_text' && ordinaryOcrDenied(p)) return LIVE_OCR_SOCKET_ONLY;
+        return null;
+    }
     if (policy === 'anonymous') return null;
     if (policy === 'local' && name === 'vision.ask_image') return null;
     return 'A Network token is required.';
