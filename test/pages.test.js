@@ -114,6 +114,21 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
             assert.ok(nf.text.includes('id="vi-not-found"'));
         });
 
+        await check('/developers documents Live\'s vision.text.read exception', async () => {
+            const dev = await t.get('/developers');
+            assert.strictEqual(dev.status, 200);
+            for (const marker of [
+                'Live OCR exception',
+                '<code>svc:live</code>',
+                '<code>vision.text.read</code>',
+                '/api/v1/ocr/ephemeral',
+                'prepared-ready socket with no retention or AI fallback',
+                '<code>POST /api/v1/ocr</code>',
+                '<code>vision.read_text</code>',
+                'Other service principals, signed-in people and anonymous local OCR callers keep the behavior documented above.',
+            ]) assert.ok(dev.text.includes(marker), marker);
+        });
+
         await check('assets are content-hashed; robots and sitemap list the public pages', async () => {
             const v = assetVersion('css/vision.css');
             const hashed = await t.get(`/css/vision.css?v=${v}`);

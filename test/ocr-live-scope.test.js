@@ -60,12 +60,14 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
     const countRows = async () => Number(await t.ctx.s.db.value('SELECT count(*) FROM vision_answers'));
     const aiChats = () => t.aiServer.requests.filter((x) => x.path === AI_CHAT).length;
     const snapshot = async () => ({
-        rows: await countRows(), events: published.result.length + published.alert.length,
+        rows: await countRows(),
+        resultEvents: published.result.length,
+        alertEvents: published.alert.length,
         ocrCalls, visionOcrCalls, aiChats: aiChats(), loadImageCalls,
     });
-    const assertUnchanged = (before, label) => {
-        const after = { rows: before.rows, events: before.events, ocrCalls, visionOcrCalls, aiChats: aiChats(), loadImageCalls };
-        assert.deepStrictEqual(after, before, `${label}: no store, event, OCR, vision.ocr, AI or image load`);
+    const assertUnchanged = async (before, label) => {
+        const after = await snapshot();
+        assert.deepStrictEqual(after, before, `${label}: no store row, result/alert event, OCR, vision.ocr, AI call or image load`);
     };
 
     try {
@@ -82,6 +84,7 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
                 ['combined Live token multipart', liveBoth, { multipart: { image: png } }],
             ];
             for (const [label, bearer, opts] of requests) {
+                const attemptBefore = await snapshot();
                 const r = await t.get('/api/v1/ocr', { bearer, ...opts });
                 assert.strictEqual(r.status, 403, `${label}: ${r.text}`);
                 assert.match(r.headers.get('content-type') || '', /application\/problem\+json/, label);
@@ -89,6 +92,7 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
                 assert.strictEqual(b.code, 'capability.denied', label);
                 assert.match(b.detail, /non-retaining OCR socket/, label);
                 assert.match(b.detail, /svc:live/, label);
+                await assertUnchanged(attemptBefore, label);
             }
             ocrOutcome = 'blank';
             for (const [label, bearer, opts] of [
@@ -97,25 +101,30 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
                 ['multipart fallback:true paid path', liveOcr, { multipart: { fields: { fallback: 'true' }, image: blank } }],
                 ['combined Live token fallback:true', liveBoth, { json: { image: blankJson, fallback: true } }],
             ]) {
+                const attemptBefore = await snapshot();
                 const r = await t.get('/api/v1/ocr', { bearer, ...opts });
                 assert.strictEqual(r.status, 403, `${label}: ${r.text}`);
                 assert.strictEqual(r.json().code, 'capability.denied', label);
                 assert.match(r.json().detail, /non-retaining OCR socket/, label);
+                await assertUnchanged(attemptBefore, label);
             }
-            assertUnchanged(before, 'Live ordinary OCR denial');
+            await assertUnchanged(before, 'Live ordinary OCR denial');
 
             const noCap = t.network.serviceToken({ sub: 'svc:live', cap: ['vision.image.review'] });
+            const noCapBefore = await snapshot();
             const denied = await t.get('/api/v1/ocr', { bearer: noCap, json: { image: jsonImage } });
             assert.strictEqual(denied.status, 403, denied.text);
             assert.strictEqual(denied.json().code, 'capability.denied');
             assert.match(denied.json().detail, /vision\.text\.read not granted/);
-            assertUnchanged(before, 'Live without vision.text.read');
+            await assertUnchanged(noCapBefore, 'Live without vision.text.read');
+            await assertUnchanged(before, 'Live ordinary OCR denial');
             ocrOutcome = 'text';
         });
 
         await check('svc:live with vision.text.read is refused MCP vision.read_text without loading the image or calling vision.ocr', async () => {
             const before = await snapshot();
             for (const [label, bearer] of [['Live ocr', liveOcr], ['Live image-review+ocr', liveBoth]]) {
+                const attemptBefore = await snapshot();
                 const r = await t.get('/mcp', { bearer, json: rpc('tools/call', { name: 'vision.read_text', arguments: { image: jsonImage } }) });
                 assert.strictEqual(r.status, 200, `${label}: ${r.text}`);
                 const result = r.json().result;
@@ -123,14 +132,17 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
                 assert.match(result.content[0].text, /non-retaining OCR socket/, label);
                 assert.match(result.content[0].text, /svc:live/, label);
                 assert.strictEqual(result.structuredContent, undefined, label);
+                await assertUnchanged(attemptBefore, label);
             }
-            assertUnchanged(before, 'Live MCP vision.read_text denial');
+            await assertUnchanged(before, 'Live MCP vision.read_text denial');
 
+            const askBefore = await snapshot();
             const ask = await t.get('/mcp', { bearer: liveOcr, json: rpc('tools/call', { name: 'vision.ask_image', arguments: { question: 'What does it say?', image: jsonImage } }) });
             assert.strictEqual(ask.status, 200, ask.text);
             assert.strictEqual(ask.json().result.isError, true);
             assert.match(ask.json().result.content[0].text, /vision\.image\.ask not granted/);
-            assertUnchanged(before, 'Live MCP ask_image alias');
+            await assertUnchanged(askBefore, 'Live MCP ask_image alias');
+            await assertUnchanged(before, 'Live MCP denial');
         });
 
         await check('other services with vision.text.read keep ordinary OCR REST and MCP vision.read_text', async () => {
@@ -225,7 +237,7 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
             assert.strictEqual(r.status, 401, r.text);
             assert.strictEqual(r.json().code, 'token.required');
             assert.strictEqual(aiChats(), aiBefore);
-            assertUnchanged(before, 'anonymous fallback refusal');
+            await assertUnchanged(before, 'anonymous fallback refusal');
             ocrOutcome = 'text';
 
             r = await t.get('/api/v1/review', { bearer: liveReview, json: { text: 'A harmless grocery receipt.', object_type: 'live.clip', object_id: 'live-scope-check' } });
@@ -249,7 +261,7 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
                 assert.strictEqual(r.json().code, 'capability.denied', path);
                 assert.match(r.json().detail, /vision\.image\.ask not granted/, path);
             }
-            assertUnchanged(before, 'Live /ask and /describe aliases');
+            await assertUnchanged(before, 'Live /ask and /describe aliases');
 
             const wrongAudResult = await t.get('/api/v1/ocr', { bearer: wrongAudience, json: { image: jsonImage } });
             assert.strictEqual(wrongAudResult.status, 401, wrongAudResult.text);
@@ -260,7 +272,7 @@ const rpc = (method, params = {}, id = 1) => ({ jsonrpc: '2.0', id, method, para
             const missing = await t.get('/api/v1/ocr', { json: { image: jsonImage, fallback: true } });
             assert.strictEqual(missing.status, 401, missing.text);
             assert.strictEqual(missing.json().code, 'token.required');
-            assertUnchanged(before, 'wrong-audience/malformed/missing auth');
+            await assertUnchanged(before, 'wrong-audience/malformed/missing auth');
         });
     } finally {
         ocrOutcome = 'real';
