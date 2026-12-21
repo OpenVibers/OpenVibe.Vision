@@ -115,7 +115,7 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
                 '<code>vision.model.compare</code> covers <code>POST /api/v1/compare</code> and <code>POST /api/v1/ui-review</code>',
                 '<code>vision.ui.check</code> covers <code>POST /api/v1/ui-check</code> and <code>GET /api/v1/ui-checks/:id</code>',
                 '<code>vision.face.cast.match</code> covers <code>POST /api/v1/faces/cast/match</code>',
-                'signed <code>channel_id</code> claim that must match the requested channel',
+                'signed <code>channel_id</code> claim that must match the <code>channel</code> field in the request body',
                 'Service scope limits:',
                 "a service token must be issued for Vision's audience and carry the exact route capability grant",
                 "Live's scope limits are separate from other services",
