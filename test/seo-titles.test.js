@@ -48,7 +48,8 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             assert.ok(llms.text.includes('vision.model.compare for POST /api/v1/compare and POST /api/v1/ui-review'), 'compare and full ui-review alias paths map to vision.model.compare');
             assert.ok(llms.text.includes('vision.ui.check for POST /api/v1/ui-check and GET /api/v1/ui-checks/:id'), 'ui-check route and item path map to vision.ui.check');
             assert.ok(llms.text.includes('vision.face.cast.match for POST /api/v1/faces/cast/match'), 'face cast route maps to vision.face.cast.match');
-            assert.ok(llms.text.includes('signed channel_id claim that must match the requested channel'), 'signed cast claim must match requested channel');
+            assert.ok(llms.text.includes('signed channel_id claim that must match the channel field in the request body'), 'signed cast claim must match the request body channel field');
+            assert.ok(!llms.text.includes('must match the requested channel'), 'the request body field is named explicitly');
             assert.ok(!llms.text.includes('(alias /describe'), 'no bare alias path in llms.txt');
             assert.ok(!llms.text.includes(' and /ui-review'), 'no bare ui-review alias path in llms.txt');
             assert.ok(llms.text.includes("service scope limits are separate from Live's OCR scope"), 'service and Live scope limits are separate');
