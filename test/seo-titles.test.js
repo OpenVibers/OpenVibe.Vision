@@ -43,6 +43,8 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             assert.strictEqual(llms.status, 200);
             assert.ok(llms.text.includes(`> ${SHARED}`), 'llms.txt summary is the shared summary');
             assert.ok(llms.text.includes('## Command line'), 'llms.txt has a Command line section');
+            assert.ok(llms.text.includes('vision.image.ask, vision.text.read, vision.model.compare, vision.ui.check or vision.face.cast.match'), 'current POST capability scopes named');
+            assert.ok(!/vision\.ask|vision\.ocr(?:,| )|vision\.compare(?:,| )/.test(llms.text), 'older POST scope names are gone');
             assert.ok(llms.text.includes(`curl -fsS "https://openvibe.vision/api/v1/models" | jq '{ai, local}'`));
             assert.ok(llms.text.includes(`curl -fsS "https://openvibe.vision/api/v1/benchmarks?task=ocr&limit=10" | jq '.count'`));
             assert.ok(llms.text.includes(`curl -fsS -H "Accept: text/markdown" "https://openvibe.vision/ask" | head -20`));
