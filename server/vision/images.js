@@ -7,15 +7,11 @@
  * reserved ranges are refused, including the IPv6 spellings that wrap a private IPv4 address (v4-mapped,
  * v4-compatible, NAT64, 6to4, Teredo). Redirects are re-checked, and the bytes must really be an image.
  *
- * Nothing here stores an image. The answer writes only sha256, mime and byte count; OCR gets a temporary file
- * that is removed in a finally block.
+ * Nothing here stores an image. Retained answers write only sha256, mime and byte count; the local reader uses pipes.
  */
 const crypto = require('crypto');
 const dns = require('dns').promises;
-const fs = require('fs');
 const net = require('net');
-const os = require('os');
-const path = require('path');
 const sharp = require('sharp');
 const egress = require('openvibe-shared/egress');
 
@@ -140,14 +136,14 @@ async function loadImage(opts = {}) {
     } else {
         const e = new Error('send an image file, an image data URL, or image_url'); e.code = 'image.required'; throw e;
     }
-    if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/tiff', 'image/avif'].includes(mime)) {
+    if (!(opts.formats || ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/bmp', 'image/tiff', 'image/avif']).includes(mime)) {
         const e = new Error('that image type is not supported'); e.code = 'image.unsupported'; throw e;
     }
     // A compressed image can decode to an enormous surface. 40 MP is far beyond a screenshot or a photo a person
     // asks about, and keeps the local passes (sharp pixels, Tesseract) inside a predictable memory budget.
     try {
-        const meta = await sharp(buffer, { failOn: 'none', limitInputPixels: 40_000_000 }).metadata();
-        if (!meta || !meta.width || !meta.height) throw new Error('no dimensions');
+        const meta = await sharp(buffer, { failOn: 'none', limitInputPixels: opts.maxPixels || 40_000_000 }).metadata();
+        if (!meta || !meta.width || !meta.height || (opts.maxPixels && meta.width * meta.height > opts.maxPixels)) throw new Error('invalid dimensions');
     } catch {
         const e = new Error('that image could not be decoded (or is larger than 40 megapixels)'); e.code = 'image.invalid'; throw e;
     }
@@ -176,18 +172,7 @@ async function metadata(buf) {
     return { width: Number(m.width) || 0, height: Number(m.height) || 0, format: m.format || null };
 }
 
-async function withTempImage(buffer, ext, fn) {
-    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'openvibe-vision-'));
-    const file = path.join(dir, `image.${ext || 'png'}`);
-    try {
-        await fs.promises.writeFile(file, buffer);
-        return await fn(file);
-    } finally {
-        await fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {});
-    }
-}
-
 module.exports = {
     loadImage, fetchImage, assertPublicUrl, isPrivateAddress, sniff, sha256,
-    forModel, forOcr, metadata, withTempImage,
+    forModel, forOcr, metadata,
 };

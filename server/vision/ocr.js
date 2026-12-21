@@ -10,9 +10,24 @@
  */
 const { execFile } = require('child_process');
 const { promisify } = require('util');
-const { forOcr, withTempImage } = require('./images');
+const { forOcr } = require('./images');
 
 const run = promisify(execFile);
+const NO_RETENTION = Object.freeze({ kind: 'none', days: 0 });
+
+// Pipe the normalized PNG straight to Tesseract. No file to survive failed cleanup,
+// a timeout, or a process exit. Do not include child stdio or image content in errors.
+function readPng(bin, args, options, png) {
+    return new Promise((resolve, reject) => {
+        let inputError;
+        const child = execFile(bin, args, options, (err, stdout) => {
+            if (err || inputError) reject(err || inputError);
+            else resolve(stdout);
+        });
+        child.stdin.on('error', (err) => { inputError = err; });
+        child.stdin.end(png);
+    });
+}
 const LANG_RE = /^[a-z]{3}(?:\+[a-z]{3}){0,3}$/;
 
 function parseTsv(tsv) {
@@ -48,20 +63,25 @@ function createOcr({ config, log = console } = {}) {
     const bin = (config && config.ocr && config.ocr.bin) || 'tesseract';
     const lang = (config && config.ocr && config.ocr.lang) || 'eng';
     const timeoutMs = (config && config.ocr && config.ocr.timeoutMs) || 20000;
-    let version = null;
-    let checked = false;
+    let versionCheck;
 
-    async function available() {
-        if (checked) return version;
-        checked = true;
-        try {
-            const { stdout } = await run(bin, ['--version'], { timeout: 5000, maxBuffer: 256 * 1024, env: { ...process.env, OMP_THREAD_LIMIT: process.env.OMP_THREAD_LIMIT || '1' } });
-            version = String(stdout || '').split('\n')[0].trim().slice(0, 120) || 'tesseract';
-        } catch (err) {
-            version = null;
-            log.warn(`[OpenVibe.Vision] local OCR unavailable (${bin}): ${err && err.code === 'ENOENT' ? 'not installed' : String(err && err.message || err).slice(0, 120)}`);
-        }
-        return version;
+    function available() {
+        if (!versionCheck) versionCheck = (async () => {
+            try {
+                const { stdout } = await run(bin, ['--version'], { timeout: 5000, maxBuffer: 256 * 1024, env: { ...process.env, OMP_THREAD_LIMIT: process.env.OMP_THREAD_LIMIT || '1' } });
+                return String(stdout || '').split('\n')[0].trim().slice(0, 120) || 'tesseract';
+            } catch {
+                log.warn('[OpenVibe.Vision] local OCR unavailable');
+                return null;
+            }
+        })();
+        return versionCheck;
+    }
+
+    // Only the in-memory Tesseract 5 path supplies this policy. Unknown or absent engines
+    // cannot authorize Live to upload a frame, even when the host itself is reachable.
+    async function retentionPolicy() {
+        return /^tesseract 5\./i.test(await available() || '') ? NO_RETENTION : null;
     }
 
     function language(value) {
@@ -73,7 +93,7 @@ function createOcr({ config, log = console } = {}) {
      * OCR one image buffer. Never throws for a bad image or a missing binary: returns { ok, ... } so a route can
      * answer a stable problem code.
      */
-    async function recognize(buffer, { lang: wanted = null } = {}) {
+    async function recognize(buffer, { lang: wanted = null, signal } = {}) {
         const v = await available();
         if (!v) return { ok: false, code: 'vision.ocr_unavailable', detail: 'the local OCR engine (tesseract) is not installed on this host' };
         let png;
@@ -81,20 +101,22 @@ function createOcr({ config, log = console } = {}) {
         catch { return { ok: false, code: 'vision.image_invalid', detail: 'the image could not be decoded for OCR' }; }
         const started = Date.now();
         try {
-            const { stdout } = await withTempImage(png.buffer, 'png', (file) => run(bin, [file, 'stdout', '-l', language(wanted), '--psm', '3', 'tsv'], {
-                timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8',
+            if (signal?.aborted) return { ok: false, code: 'vision.ocr_cancelled', detail: 'the local OCR request was cancelled' };
+            const stdout = await readPng(bin, ['stdin', 'stdout', '-l', language(wanted), '--psm', '3', 'tsv'], {
+                timeout: timeoutMs, killSignal: 'SIGKILL', signal, maxBuffer: 16 * 1024 * 1024, encoding: 'utf8',
                 env: { ...process.env, OMP_THREAD_LIMIT: process.env.OMP_THREAD_LIMIT || '1' },
-            }));
+            }, png.buffer);
             const parsed = parseTsv(stdout);
             return { ok: true, engine: 'tesseract', version: v, ms: Date.now() - started, ...parsed };
         } catch (err) {
+            if (signal?.aborted) return { ok: false, code: 'vision.ocr_cancelled', detail: 'the local OCR request was cancelled' };
             if (err && err.killed) return { ok: false, code: 'vision.ocr_timeout', detail: 'the local OCR engine ran past its time limit' };
-            log.warn(`[OpenVibe.Vision] local OCR failed: ${String(err && err.message || err).slice(0, 200)}`);
+            log.warn('[OpenVibe.Vision] local OCR failed');
             return { ok: false, code: 'vision.ocr_failed', detail: 'the local OCR engine could not read that image' };
         }
     }
 
-    return { recognize, available, parseTsv, bin, lang };
+    return { recognize, available, retentionPolicy, parseTsv, bin, lang };
 }
 
 module.exports = { createOcr, parseTsv };
