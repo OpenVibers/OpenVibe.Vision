@@ -28,7 +28,8 @@ const AI_CHAT = '/v1/chat/completions';
     const countRows = async () => Number(await t.ctx.s.db.value('SELECT count(*) FROM vision_answers'));
     const aiChatCalls = () => t.aiServer.requests.filter((x) => x.path === AI_CHAT).length;
     const events = () => ({ result: published.result.length, alert: published.alert.length });
-    const service = t.network.serviceToken({ sub: 'svc:live', cap: ['vision.text.read'] });
+    // A non-Live service token keeps ordinary OCR coverage; svc:live is scoped to the ephemeral socket only.
+    const service = t.network.serviceToken({ sub: 'svc:design', cap: ['vision.text.read'] });
     const callerMatrix = () => [
         { name: 'user', opts: { as: user }, reject: 400, rejectCode: 'vision.invalid_request' },
         { name: 'service', opts: { bearer: service }, reject: 400, rejectCode: 'vision.invalid_request' },
@@ -358,7 +359,7 @@ const AI_CHAT = '/v1/chat/completions';
 
     const missing = await boot({ ocr: { recognize: async () => ({ ok: false, code: 'vision.ocr_unavailable', detail: 'the local OCR engine (tesseract) is not installed on this host' }), available: async () => null } });
     const missingUser = missing.network.addUser('missing-reader');
-    const missingService = missing.network.serviceToken({ sub: 'svc:live', cap: ['vision.text.read'] });
+    const missingService = missing.network.serviceToken({ sub: 'svc:design', cap: ['vision.text.read'] });
     try {
         await check('a missing local engine with retain:false (no fallback) still answers 503; refused fallback wins first', async () => {
             const blank = await missing.textImage('X');
@@ -391,7 +392,7 @@ const AI_CHAT = '/v1/chat/completions';
         alert: async (req, out) => failedPublished.alert.push({ path: req.path, id: out && out.id }),
     } });
     const failedUser = failed.network.addUser('failed-reader');
-    const failedService = failed.network.serviceToken({ sub: 'svc:live', cap: ['vision.text.read'] });
+    const failedService = failed.network.serviceToken({ sub: 'svc:design', cap: ['vision.text.read'] });
     const failedRows = async () => Number(await failed.ctx.s.db.value('SELECT count(*) FROM vision_answers'));
     const failedAiChats = () => failed.aiServer.requests.filter((x) => x.path === AI_CHAT).length;
     try {

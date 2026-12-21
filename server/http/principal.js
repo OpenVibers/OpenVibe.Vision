@@ -9,7 +9,8 @@
  *       a Network service, app or agent token for audience openvibe.vision. Each machine route names exactly one
  *       capability (vision.ui.check for Design's Arena, vision.face.cast.match for Live's channel roster,
  *       vision.image.ask, vision.text.read, vision.model.compare, and the network tools) and checks the token's
- *       grant list with openvibe-contracts capabilities.grants.
+ *       grant list with openvibe-contracts capabilities.grants. Live's vision.text.read grant is scoped to the
+ *       private non-retaining OCR socket only (ordinaryOcrDenied below), never ordinary OCR REST or MCP.
  *   { kind: 'anonymous' }
  *
  * A request that presents a token is judged on that token alone: a bad one is refused, never downgraded to the
@@ -20,6 +21,18 @@ const { serviceAuth, capabilities, http, ids } = require('openvibe-contracts');
 
 const PRINCIPAL_SUB = /^(svc|app|mod|agent):/;
 const PROJECT_RE = /^prj_[0-9A-HJKMNP-TV-Z]{26}$/;
+
+/**
+ * OpenVibe.Live's vision.text.read grant is only for the private non-retaining OCR socket
+ * (/api/v1/ocr/ephemeral, server/http/ocr-ephemeral.js). Ordinary OCR REST and the MCP vision.read_text tool
+ * retain results by default and REST can spend the paid AI fallback, so svc:live is refused there while every
+ * other service, person and anonymous local OCR caller keeps the existing behavior.
+ */
+const LIVE_OCR_SOCKET_ONLY = 'vision.text.read for svc:live is limited to the non-retaining OCR socket.';
+
+function ordinaryOcrDenied(p) {
+    return Boolean(p && p.kind === 'service' && p.sub === 'svc:live' && capabilities.grants(p.cap, 'vision.text.read'));
+}
 
 /** Vision's registered capabilities (OpenVibe.Contracts manifests/services/vision.json). */
 const CAPABILITIES = Object.freeze([
@@ -145,4 +158,4 @@ function createPrincipal({ config, keys }) {
     return { middleware, resolve, requireCapability, optional, granted, CAPABILITIES };
 }
 
-module.exports = { createPrincipal, CAPABILITIES, decodePayload, sameOrigin };
+module.exports = { createPrincipal, CAPABILITIES, decodePayload, sameOrigin, LIVE_OCR_SOCKET_ONLY, ordinaryOcrDenied };

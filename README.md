@@ -118,7 +118,7 @@ private media and face identity operations also require the verified owner or th
 | Capability | Routes | Typical caller |
 |---|---|---|
 | `vision.image.ask` | `POST /api/v1/ask`, `GET /api/v1/answers/:id` | a first-party service or a person |
-| `vision.text.read` | `POST /api/v1/ocr` (the AI fallback also needs a person or this grant) | a first-party service or a person |
+| `vision.text.read` | `POST /api/v1/ocr` (the AI fallback also needs a person or this grant), MCP `vision.read_text`; `svc:live` is refused on ordinary OCR and only reaches the private non-retaining socket | a first-party service or a person (`svc:live` only on `/api/v1/ocr/ephemeral`) |
 | `vision.model.compare` | `POST /api/v1/compare`, `POST /api/v1/ui-review` | a first-party service or a person |
 | `vision.ui.check` | `POST /api/v1/ui-check`, `GET /api/v1/ui-checks/:id` | **OpenVibe.Design's Arena**, or a person |
 | `vision.face.cast.match` | `POST /api/v1/faces/cast/match` (a signed `channel_id` claim must match the request) | **OpenVibe.Live**, or a person inspecting their own tags |
@@ -164,7 +164,7 @@ must hold the route's capability (403 `capability.denied`).
 | Route | What it does |
 |---|---|
 | `POST /api/v1/ask` (alias `POST /api/v1/describe`) | `{ task?, question, mode?, lang?, model?, image_url? }` or multipart `image`; returns `{ answer }`. A read question is local-first, otherwise AI. |
-| `POST /api/v1/ocr` | multipart/data URL/URL; `{ fallback?, lang?, model?, retain? }`; returns the OCR row with `text`, `answer.confidence`, `answer.words`, cost 0. `retain=false` stores no `vision_answers` row and publishes no result event: the 201 result is ephemeral with `id: null`, `retained: false`, and a confirmed empty local read is `{ text: "", blank: true, empty: true }` (default `retain=true` keeps the saved row and its 502 for a blank read). Non-retaining OCR is local-only: `fallback=true` with `retain=false` is refused with 400 `vision.invalid_request` before any OCR or AI call, because OpenVibe.AI stores the text it answers. |
+| `POST /api/v1/ocr` | multipart/data URL/URL; `{ fallback?, lang?, model?, retain? }`; returns the OCR row with `text`, `answer.confidence`, `answer.words`, cost 0. `retain=false` stores no `vision_answers` row and publishes no result event: the 201 result is ephemeral with `id: null`, `retained: false`, and a confirmed empty local read is `{ text: "", blank: true, empty: true }` (default `retain=true` keeps the saved row and its 502 for a blank read). Non-retaining OCR is local-only: `fallback=true` with `retain=false` is refused with 400 `vision.invalid_request` before any OCR or AI call, because OpenVibe.AI stores the text it answers. A `svc:live` token holding `vision.text.read` is refused here with 403 `capability.denied` before image load, OCR, AI, store or event; its grant is scoped to the private non-retaining WebSocket, and MCP `vision.read_text` refuses it too. |
 | `POST /api/v1/compare` | `{ task?, question?, models?: string[] }` plus an image; returns `{ answer, compare }`, one row per engine. |
 | `POST /api/v1/ui-check` | `{ html }`, `{ url }`, or a screenshot plus `{ viewport: { w, h } }`; returns `{ check }` with `findings`, `counts`, `severity`, `warnings`. |
 | `GET /api/v1/answers/:id` | one saved answer: its owner, or a service holding `vision.image.ask`. |
@@ -185,7 +185,11 @@ response from another process, cannot make a later request non-retaining. Live u
 `wss://<vision-host>/api/v1/ocr/ephemeral` with the `openvibe.ocr.ephemeral.v1`
 subprotocol and its existing Vision-audience service bearer (the `svc:live`
 identity must hold `vision.text.read`). The WebSocket is private to this service-to-service
-call; it is not a browser or anonymous OCR endpoint.
+call; it is not a browser or anonymous OCR endpoint. The ordinary `POST /api/v1/ocr` route and
+the MCP `vision.read_text` tool refuse a `svc:live` token holding `vision.text.read` with 403
+`capability.denied` (or an MCP tool error) before image load, OCR, AI, store or events, so Live's
+grant cannot retain results or spend the paid AI fallback; every other service, person and
+anonymous local OCR caller keeps the existing behavior.
 
 1. Before sending pixels, send a text JSON message
    `{"type":"prepare","version":1,"nonce":"<new lowercase UUID>"}`.

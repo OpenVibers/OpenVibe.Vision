@@ -24,6 +24,7 @@ const express = require('express');
 const multer = require('multer');
 const { http } = require('openvibe-contracts');
 const { asyncRouter } = require('./router');
+const { LIVE_OCR_SOCKET_ONLY, ordinaryOcrDenied } = require('./principal');
 const { loadImage } = require('../vision/images');
 const { VisionError, NON_RETAINING_FALLBACK_DETAIL } = require('../vision/service');
 const { CATEGORIES, validPreviewUrl } = require('../vision/review');
@@ -164,7 +165,13 @@ function createApi(ctx) {
     // ── OCR: local first, anonymous local calls allowed ─────
     // Non-retaining OCR is local-only: OpenVibe.AI stores the text it answers, so fallback+retain=false is
     // refused with a 400 before any image load, OCR, AI call, store write or event.
-    r.post('/ocr', attachUpload, principal.optional('vision.text.read', { allowAnonymous: true }), async (req, res) => {
+    // OpenVibe.Live's vision.text.read grant covers only the private non-retaining OCR socket: svc:live is
+    // refused on this ordinary route before multipart parsing, image load, OCR, AI, store or event. Other
+    // services, people and anonymous local reads keep their existing behavior.
+    const denyLiveOrdinaryOcr = (req, res, next) => ordinaryOcrDenied(req.principal)
+        ? problem(res, 403, 'capability.denied', LIVE_OCR_SOCKET_ONLY)
+        : next();
+    r.post('/ocr', denyLiveOrdinaryOcr, attachUpload, principal.optional('vision.text.read', { allowAnonymous: true }), async (req, res) => {
         const b = bodyOf(req);
         const fallback = b.fallback === true || b.fallback === '1' || b.fallback === 'true';
         const retain = !(b.retain === false || b.retain === 0 || b.retain === 'false' || b.retain === '0');
