@@ -43,7 +43,14 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             assert.strictEqual(llms.status, 200);
             assert.ok(llms.text.includes(`> ${SHARED}`), 'llms.txt summary is the shared summary');
             assert.ok(llms.text.includes('## Command line'), 'llms.txt has a Command line section');
-            assert.ok(llms.text.includes('vision.image.ask, vision.text.read, vision.model.compare, vision.ui.check or vision.face.cast.match'), 'current POST capability scopes named');
+            assert.ok(llms.text.includes('vision.image.ask for POST /api/v1/ask'), 'ask route maps to vision.image.ask');
+            assert.ok(llms.text.includes('vision.text.read for POST /api/v1/ocr'), 'ocr route maps to vision.text.read');
+            assert.ok(llms.text.includes('vision.model.compare for POST /api/v1/compare'), 'compare route maps to vision.model.compare');
+            assert.ok(llms.text.includes('vision.ui.check for POST /api/v1/ui-check'), 'ui-check route maps to vision.ui.check');
+            assert.ok(llms.text.includes('vision.face.cast.match for POST /api/v1/faces/cast/match'), 'face cast route maps to vision.face.cast.match with svc:live and channel_id claim');
+            assert.ok(llms.text.includes("service scope limits are separate from Live's OCR scope"), 'service and Live scope limits are separate');
+            assert.ok(llms.text.includes('svc:live holding vision.text.read may only use the private non-retaining /api/v1/ocr/ephemeral WebSocket'), 'Live OCR grant is socket-only in llms.txt');
+            assert.ok(llms.text.includes('vision.image.review'), 'separately granted Live capability keeps its own route and scope');
             assert.ok(!/vision\.ask|vision\.ocr(?:,| )|vision\.compare(?:,| )/.test(llms.text), 'older POST scope names are gone');
             assert.ok(llms.text.includes(`curl -fsS "https://openvibe.vision/api/v1/models" | jq '{ai, local}'`));
             assert.ok(llms.text.includes(`curl -fsS "https://openvibe.vision/api/v1/benchmarks?task=ocr&limit=10" | jq '.count'`));
