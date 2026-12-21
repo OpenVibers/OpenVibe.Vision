@@ -178,6 +178,38 @@ must hold the route's capability (403 `capability.denied`).
 | `POST /api/v1/review/:id/reveal` | staff only: one 60-second Media operator view, logged on the report. |
 | `GET /api/v1/review/reports?status=` | the operator report rows made by category 3. |
 
+### Periodic OCR from OpenVibe.Live
+
+Do not use `GET /api/v1/ping` or the ordinary OCR POST as an upload gate. A warm ping, or a
+response from another process, cannot make a later request non-retaining. Live uses
+`wss://<vision-host>/api/v1/ocr/ephemeral` with the `openvibe.ocr.ephemeral.v1`
+subprotocol and its existing Vision-audience service bearer (the `svc:live`
+identity must hold `vision.text.read`). The WebSocket is private to this service-to-service
+call; it is not a browser or anonymous OCR endpoint.
+
+1. Before sending pixels, send a text JSON message
+   `{"type":"prepare","version":1,"nonce":"<new lowercase UUID>"}`.
+2. Only `{"type":"ready","version":1,"nonce":"<same UUID>","retention":{"kind":"none","days":0},"max_frame_bytes":...}`
+   on that exact connection permits one binary JPEG or PNG, bounded by the indicated byte limit
+   and 4096 × 2160 pixels in total. The OCR engine must be the local in-memory Tesseract path.
+   A policy of `{"kind":"days","days":N}` means the receiver keeps data for N days, not that it
+   is ready. Missing, unknown, stale, nonzero, refused or disconnected means send nothing.
+   Never reuse readiness following a reconnect, and never retry by sending the image to the
+   regular OCR endpoint.
+3. The receiver answers once with `{"type":"result","version":1,"nonce":"…","ocr":{…}}`
+   (the existing ephemeral OCR result) or `{"type":"error","version":1,"nonce":"…","code":"…"}`
+   and closes. Tesseract reads by pipe, not a staged PNG. Zero retention covers frame bytes,
+   OCR text, words and image metadata on Vision: no answer row, event or fallback/AI call.
+   An empty successful read still returns `blank: true`.
+
+**Operator rollout:** deploy this Vision receiver and the exact ingress location in
+[`deploy/nginx/openvibe.vision.conf`](deploy/nginx/openvibe.vision.conf) before enabling Live.
+Verify the configured gateway actually forwards the Upgrade and that the Live service grant exists.
+Upgrade is scoped to this path; default request buffering is safe because the upgrade and prepare
+carry no frame. When the route is unavailable or during rollback, Live must remain paused rather than
+fall back to the old API. No existing OCR or main-site proxy route changes. The loopback proof can use
+real Nginx with `VISION_TEST_NGINX_BIN=/path/to/nginx node test/ocr-ephemeral.test.js`.
+
 Example — the call Design's Arena makes:
 
 ```sh

@@ -46,8 +46,8 @@ function asTask(value) {
 function createVision({ config, s, images, ocr, ai, store, log = console }) {
     const maxAiSamples = 3;
 
-    function localResult(image, task, { question = null, lang = null, startedAt = Date.now() } = {}) {
-        return ocr.recognize(image.buffer, { lang }).then((r) => ({
+    function localResult(image, task, { question = null, lang = null, startedAt = Date.now(), signal } = {}) {
+        return ocr.recognize(image.buffer, { lang, signal }).then((r) => ({
             engine: 'local',
             ok: Boolean(r.ok && String(r.text || '').trim()),
             readOk: Boolean(r.ok),
@@ -150,7 +150,7 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
      * the AI fallback: OpenVibe.AI stores the text it answers, so `fallback: true` with `retain: false` is
      * refused with a 400 before OCR or AI runs.
      */
-    async function ocrImage({ requester, subject = null, image, lang = null, fallback = false, model = null, retain = true }) {
+    async function ocrImage({ requester, subject = null, image, lang = null, fallback = false, model = null, retain = true, signal }) {
         const wantsFallback = fallback === true || fallback === '1' || fallback === 'true';
         const retainResult = !(retain === false || retain === 0 || retain === 'false' || retain === '0');
         if (wantsFallback && !retainResult) {
@@ -158,7 +158,7 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
         }
         const started = Date.now();
         const mode = wantsFallback ? 'auto' : 'local';
-        const local = await localResult(image, 'ocr', { lang, startedAt: started });
+        const local = await localResult(image, 'ocr', { lang, startedAt: started, signal });
         let chosen = local;
         if ((!local.ok || !String(local.text || '').trim()) && wantsFallback) {
             if (ai.enabled) chosen = await aiResult(image, 'ocr', { question: 'Read all visible text verbatim.', model });
@@ -310,7 +310,12 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
         };
     }
 
-    return { ask, ocr: ocrImage, compare, reviewUi, isReadTask, TASKS };
+    const ephemeralOcrRetention = async () => typeof ocr.retentionPolicy === 'function' ? ocr.retentionPolicy() : null;
+    function ocrEphemeral({ requester, image, signal }) {
+        return ocrImage({ requester, image, signal, fallback: false, retain: false });
+    }
+
+    return { ask, ocr: ocrImage, ephemeralOcrRetention, ocrEphemeral, compare, reviewUi, isReadTask, TASKS };
 }
 
 module.exports = { createVision, VisionError, isReadTask, asTask, TASKS, NON_RETAINING_FALLBACK_DETAIL };

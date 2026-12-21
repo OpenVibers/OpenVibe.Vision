@@ -5,6 +5,7 @@
  * Listens on PORT (5130) behind nginx (deploy/).
  */
 const { createApp } = require('./app');
+const { mountEphemeralOcr } = require('./http/ocr-ephemeral');
 const { gracefulStop } = require('openvibe-sdk/service');
 const { startTelemetryRetention } = require('openvibe-sdk/telemetry');
 const { startSubscriptions } = require('openvibe-sdk/account-data');
@@ -41,6 +42,7 @@ async function start() {
         // only because the first JWKS fetch had not happened.
         ctx.keys.ensure().catch(() => {});
     });
+    const closeEphemeralOcr = mountEphemeralOcr(server, ctx);
     server.keepAliveTimeout = 65_000;
     ctx.retention = startTelemetryRetention({ db: ctx.s.db, log: ctx.log || console, olderThanDays: 14 });
     ctx.telemetryTick = setInterval(() => { ctx.telemetry.flush().catch(() => {}); }, 60_000);
@@ -69,7 +71,7 @@ async function start() {
         clientSecret: config.oauth.clientSecret,
         log: ctx.log || console,
     });
-    const extra = [() => { if (subs) subs.stop(); }];
+    const extra = [closeEphemeralOcr, () => { if (subs) subs.stop(); }];
     createLifecycle({ server, ctx, extra });
     return { server, ctx };
 }
