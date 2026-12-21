@@ -108,6 +108,18 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
             assert.ok(dev.text.includes('id="vi-developers"'));
             assert.ok(dev.text.includes('vision.ui.check'));
             assert.ok(dev.text.includes('/api/v1/ui-check'));
+            for (const marker of [
+                'Grant to route:',
+                '<code>vision.image.ask</code> covers <code>POST /api/v1/ask</code>',
+                '<code>vision.text.read</code> covers <code>POST /api/v1/ocr</code>',
+                '<code>vision.model.compare</code> covers <code>POST /api/v1/compare</code>',
+                '<code>vision.ui.check</code> covers <code>POST /api/v1/ui-check</code>',
+                '<code>vision.face.cast.match</code> covers <code>POST /api/v1/faces/cast/match</code>',
+                'Service scope limits:',
+                "a service token must be issued for Vision's audience and carry the exact route capability grant",
+                "Live's scope limits are separate from other services",
+                'while another service token',
+            ]) assert.ok(dev.text.includes(marker), marker);
             const nf = await t.get('/no/such/page');
             assert.strictEqual(nf.status, 404);
             assert.match(nf.headers.get('content-type'), /^text\/html/);
