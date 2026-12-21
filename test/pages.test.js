@@ -119,12 +119,15 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
             assert.strictEqual(dev.status, 200);
             for (const marker of [
                 'Live OCR exception',
+                'the Live OCR grant is socket-only',
                 '<code>svc:live</code>',
                 '<code>vision.text.read</code>',
                 '/api/v1/ocr/ephemeral',
                 'prepared-ready socket with no retention or AI fallback',
                 '<code>POST /api/v1/ocr</code>',
                 '<code>vision.read_text</code>',
+                'Separately granted Live capabilities are not restricted to this socket',
+                '<code>vision.image.review</code>',
                 'Other service principals, signed-in people and anonymous local OCR callers keep the behavior documented above.',
             ]) assert.ok(dev.text.includes(marker), marker);
         });
