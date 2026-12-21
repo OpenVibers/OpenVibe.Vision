@@ -42,6 +42,11 @@ const metaOf = (html, name) => decode((html.match(new RegExp(`<meta (?:name|prop
             const llms = await t.get('/llms.txt');
             assert.strictEqual(llms.status, 200);
             assert.ok(llms.text.includes(`> ${SHARED}`), 'llms.txt summary is the shared summary');
+            assert.ok(llms.text.includes('## Command line'), 'llms.txt has a Command line section');
+            assert.ok(llms.text.includes(`curl -fsS "https://openvibe.vision/api/v1/models" | jq '{ai, local}'`));
+            assert.ok(llms.text.includes(`curl -fsS "https://openvibe.vision/api/v1/benchmarks?task=ocr&limit=10" | jq '.count'`));
+            assert.ok(llms.text.includes(`curl -fsS -H "Accept: text/markdown" "https://openvibe.vision/ask" | head -20`));
+            assert.ok(llms.text.indexOf('## Command line') < llms.text.indexOf('## Optional'), 'command line comes before Optional');
         });
 
         await check('the layout fallback and discovery share one description constant', async () => {
