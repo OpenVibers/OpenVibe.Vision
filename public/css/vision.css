@@ -218,6 +218,7 @@ html[data-ov-motion=off] .vi-task:hover{transform: none}
 .vi-people-note p { color: var(--text-secondary, #96a7c2); line-height: 1.55; }
 .vi-check { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: .9375rem; font-weight: 600; color: var(--text-secondary, #96a7c2); }
 .vi-check input[type=checkbox]:not([role=switch]) { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--room-accent); }
+.vi-check:has(> input:disabled) { color: var(--text-muted, #7386a3); cursor: not-allowed; }
 .vi-enrol { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--border, #1f2d47); }
 
 @media (max-width: 520px) {
