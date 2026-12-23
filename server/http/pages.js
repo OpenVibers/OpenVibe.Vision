@@ -149,8 +149,11 @@ function createPageRoutes(ctx) {
         jsonLd: [seo.jsonLd.webPage({ name: title, url: `${base()}${pagePath}`, description, siteUrl: base() })],
     });
 
+    const findMeta = () => toolMeta('Find a picture by words', '/find', 'Search only your own pictures by describing them. Private results, owner-checked on every read.');
+    const FIND_NOTICES = { added: 'Added to your Find. Describe it above to find it again.', removed: 'Taken out of your Find.', gone: 'That picture was already out of your Find.' };
     r.get('/find', async (req, res) => {
         const q = String(req.query.q || '').slice(0, 500);
+        const notice = signedIn(req) && Object.prototype.hasOwnProperty.call(FIND_NOTICES, req.query.done) ? FIND_NOTICES[req.query.done] : null;
         let result = null; let problem = null;
         if (q && signedIn(req)) {
             try { result = await networkTools.find(req.viewer.subject, q); }
@@ -158,8 +161,33 @@ function createPageRoutes(ctx) {
         }
         return page(req, res, {
             ...toolMeta('Find a picture by words', '/find', 'Search only your own pictures by describing them. Private results, owner-checked on every read.'),
-            body: raw(toolViews.find({ signedIn: Boolean(signedIn(req)), q, result, problem })),
+            body: raw(toolViews.find({ signedIn: Boolean(signedIn(req)), q, result, problem, notice })),
         });
+    });
+    // The owner adds one of their own pictures to their Find (12-23, plan 385: a private Pics upload never reached Find
+    // and the page had no way to add one). Only the CLIP embedding is kept, under the signed-in account; the id comes from
+    // the picture's hash, so a second send of the same picture changes the one row instead of adding another.
+    r.post('/find/add', uploadMiddleware, async (req, res) => {
+        if (!signedIn(req)) return page(req, res, { title: 'Sign in', body: raw(views.signIn({ title: 'Find a picture', text: 'Adding a picture to your Find needs an OpenVibe sign-in.', next: '/find' })) }, 401);
+        if (!sameOrigin(req, config.baseUrl)) return notFromHere(req, res);
+        try {
+            const image = await imageOf(req);
+            const link = String(bodyOf(req).link || '').trim();
+            await networkTools.index(req.viewer.subject, `own-${String(image.sha256).slice(0, 24)}`, image, link || null);
+            return res.redirect(303, '/find?done=added');
+        } catch (err) {
+            return page(req, res, { ...findMeta(), body: raw(toolViews.find({ signedIn: true, problem: friendly(err, 'That picture could not be added. Nothing was stored.') })) }, err instanceof VisionError ? err.status : 500);
+        }
+    });
+    r.post('/find/remove', async (req, res) => {
+        if (!signedIn(req)) return page(req, res, { title: 'Sign in', body: raw(views.signIn({ title: 'Find a picture', text: 'Sign in to change your Find.', next: '/find' })) }, 401);
+        if (!sameOrigin(req, config.baseUrl)) return notFromHere(req, res);
+        try {
+            const out = await networkTools.unindex(req.viewer.subject, bodyOf(req).item_id);
+            return res.redirect(303, `/find?done=${out.removed ? 'removed' : 'gone'}`);
+        } catch (err) {
+            return page(req, res, { ...findMeta(), body: raw(toolViews.find({ signedIn: true, problem: friendly(err, 'That picture could not be taken out just now.') })) }, err instanceof VisionError ? err.status : 500);
+        }
     });
     r.post('/find', uploadMiddleware, async (req, res) => {
         if (!signedIn(req)) return page(req, res, { title: 'Sign in', body: raw(views.signIn({ title: 'Find a picture', text: 'Searching your own pictures needs an OpenVibe sign-in.', next: '/find' })) }, 401);
