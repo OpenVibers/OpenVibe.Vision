@@ -8,13 +8,13 @@
   "runtime": "node 22, express 4, PostgreSQL 18 (openvibe-sdk/db, async) + Valkey 9, Tesseract 5, sharp, onnxruntime-node (YuNet/SFace), Transformers.js (CLIP/DETR)",
   "port": "5130",
   "domain": "openvibe.vision",
-  "contracts": "openvibe-contracts v0.488.0",
-  "sdk": "openvibe-sdk v0.237.0",
-  "shared": "openvibe-shared v4.491.0",
+  "contracts": "openvibe-contracts v0.491.0",
+  "sdk": "openvibe-sdk v0.239.0",
+  "shared": "openvibe-shared v4.495.0",
   "packages": [
-    "openvibe-contracts v0.488.0",
-    "openvibe-sdk v0.237.0",
-    "openvibe-shared v4.491.0"
+    "openvibe-contracts v0.491.0",
+    "openvibe-sdk v0.239.0",
+    "openvibe-shared v4.495.0"
   ],
   "capabilities": [
     "vision.image.ask",
