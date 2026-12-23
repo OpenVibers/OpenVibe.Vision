@@ -26,7 +26,7 @@ const { http } = require('openvibe-contracts');
 const { asyncRouter } = require('./router');
 const { LIVE_OCR_SOCKET_ONLY, ordinaryOcrDenied } = require('./principal');
 const { loadImage } = require('../vision/images');
-const { VisionError, NON_RETAINING_FALLBACK_DETAIL } = require('../vision/service');
+const { VisionError, COMPARE_TASKS, NON_RETAINING_FALLBACK_DETAIL } = require('../vision/service');
 const { CATEGORIES, validPreviewUrl } = require('../vision/review');
 const { isStaff } = require('../identity/staff');
 
@@ -400,7 +400,7 @@ function createApi(ctx) {
         const task = typeof req.query.task === 'string' && req.query.task ? req.query.task : null;
         const limit = req.query.limit == null ? 50 : Number.parseInt(req.query.limit, 10);
         if (!Number.isFinite(limit) || limit < 1 || limit > 100) return invalid(res, 'limit must be from 1 to 100');
-        if (task && !['ask', 'describe', 'ocr', 'translate', 'identify', 'count'].includes(task)) return invalid(res, 'task must be a compare task');
+        if (task && !COMPARE_TASKS.includes(task)) return invalid(res, 'task must be a compare task');
         const rows = await store.benchmarks({ task, limit });
         res.set('Cache-Control', 'public, max-age=60');
         return res.json({ count: rows.length, benchmarks: rows });
