@@ -66,6 +66,14 @@ function problemNote(problem) {
 
 // ── Find ─────────────────────────────────────────────────────
 
+// Where a guest's sign-in comes back to: their own words still in the box (a search runs once they are signed in).
+// Always this site's /find; a return the sign-in could not carry (over 500 characters) is plain /find.
+function findReturn(q) {
+    const words = String(q || '').trim();
+    const back = words ? `/find?q=${encodeURIComponent(words)}` : '/find';
+    return back.length > 500 ? '/find' : back;
+}
+
 function find({ signedIn = false, q = '', result = null, problem = null, byImage = false } = {}) {
     const examplesHtml = examples([
         ['red bike by the pier', 'a dog on the sofa', 'the receipt from the market'].map((text) => `<a class="vi-example" href="/find?q=${encodeURIComponent(text)}">${esc(text)}</a>`).join(''),
@@ -86,7 +94,7 @@ function find({ signedIn = false, q = '', result = null, problem = null, byImage
         resultHtml = `<section class="vi-result-tool vi-result-empty" id="vi-find-empty">
 <h2>Your own pictures, never a public index</h2>
 <p>Sign in to search the pictures you have added to Vision from Pics, Media or Search. Nobody else can see the query or the matches.</p>
-<p><a class="vi-btn" href="/auth/login?next=%2Ffind">Sign in with OpenVibe</a></p>
+<p><a class="vi-btn" href="/auth/login?next=${encodeURIComponent(findReturn(q))}">Sign in with OpenVibe</a></p>
 <p class="vi-fine">No account needed to <a href="/read">read a picture</a> or <a href="/watch">watch a still</a>.</p>
 </section>`;
     } else if (result) {
