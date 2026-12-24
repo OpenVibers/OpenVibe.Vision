@@ -8,13 +8,13 @@
   "runtime": "node 22, express 4, PostgreSQL 18 (openvibe-sdk/db, async) + Valkey 9, Tesseract 5, sharp, onnxruntime-node (YuNet/SFace), Transformers.js (CLIP/DETR)",
   "port": "5130",
   "domain": "openvibe.vision",
-  "contracts": "openvibe-contracts v0.490.0",
-  "sdk": "openvibe-sdk v0.239.0",
-  "shared": "openvibe-shared v4.492.0",
+  "contracts": "openvibe-contracts v0.493.0",
+  "sdk": "openvibe-sdk v0.242.0",
+  "shared": "openvibe-shared v4.499.0",
   "packages": [
-    "openvibe-contracts v0.490.0",
-    "openvibe-sdk v0.239.0",
-    "openvibe-shared v4.492.0"
+    "openvibe-contracts v0.493.0",
+    "openvibe-sdk v0.242.0",
+    "openvibe-shared v4.499.0"
   ],
   "capabilities": [
     "vision.image.ask",
@@ -97,5 +97,5 @@
     "deploy files"
   ],
   "deployment": "not deployed: the unit and nginx vhost are deploy/systemd/openvibe-vision.service and deploy/nginx/openvibe.vision.conf",
-  "updated": "2026-12-23"
+  "updated": "2026-12-24"
 }
