@@ -12,6 +12,11 @@ const { signDeliveryHeaders } = require('openvibe-sdk/events');
 function jsonLd(html) {
     return [...String(html).matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
 }
+function assertVary(response) {
+    const vary = (response.headers.get('vary') || '').split(',').map((name) => name.trim().toLowerCase());
+    assert.ok(vary.includes('cookie'), 'Vary includes Cookie');
+    assert.ok(vary.includes('accept'), 'Vary includes Accept');
+}
 const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</style><div class="wide">wide</div><p>low contrast</p>';
 
 (async () => {
@@ -21,11 +26,11 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
     const mod = t.network.addUser('mod', { role: 'global_mod' });
     const png = await t.textImage('HELLO VISION');
     try {
-        await check('home: semantic, the room, the try section, public cache with Vary: Cookie', async () => {
+        await check('home: semantic, the room, the try section, public cache with Vary: Cookie and Accept', async () => {
             const r = await t.get('/');
             assert.strictEqual(r.status, 200);
             assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=60');
-            assert.strictEqual(r.headers.get('vary'), 'Cookie');
+            assertVary(r);
             for (const marker of ['id="vi-home"', 'id="vi-try"', 'class="sc-room-scenes"', '<div id="navbar-mount"><nav', '<footer id="ov-footer"', '<main id="main"', '/ask', '/ocr', '/compare', '/ui-check']) assert.ok(r.text.includes(marker), marker);
             const types = jsonLd(r.text).map((x) => x['@type']);
             assert.ok(types.includes('WebSite'), types.join(','));
@@ -36,7 +41,7 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
             const r = await t.get('/', { as: alice });
             assert.strictEqual(r.status, 200);
             assert.strictEqual(r.headers.get('cache-control'), 'private, no-store');
-            assert.strictEqual(r.headers.get('vary'), 'Cookie');
+            assertVary(r);
         });
 
         await check('image forms serve the shared upload picker with the server image limit', async () => {
