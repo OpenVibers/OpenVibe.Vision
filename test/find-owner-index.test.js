@@ -31,6 +31,26 @@ const { boot, check, done } = require('./helpers/boot');
             assert.strictEqual(await count(), 0);
         });
 
+        await check('a picture URL is refused on the page as on the API: nothing is fetched or stored', async () => {
+            const url = `${t.images.url}/image.png`;
+            const page = await t.get('/find/add', { as: owner, form: { image_url: url } });
+            assert.strictEqual(page.status, 400, page.text);
+            assert.ok(!/Added to your Find/.test(page.text));
+            const api = await t.get('/api/v1/index', { as: owner, json: { item_id: 'u1', image_url: url } });
+            assert.strictEqual(api.status, 400, api.text);
+            assert.strictEqual(await count(), 0);
+        });
+
+        await check('no picture or not a picture is the sender\'s to fix (400), not a server fault', async () => {
+            const none = await t.get('/find/add', { as: owner, form: { link: '' } });
+            assert.strictEqual(none.status, 400, none.text);
+            assert.match(none.text, /Choose a picture to add\. Nothing was stored\./);
+            const bad = await t.get('/find/add', { as: owner, multipart: { image: Buffer.from('not an image'), imageType: 'text/plain' } });
+            assert.strictEqual(bad.status, 400, bad.text);
+            assert.match(bad.text, /not a supported image\. Nothing was stored\./);
+            assert.strictEqual(await count(), 0);
+        });
+
         await check('the owner adds a picture; sent twice it is still one picture', async () => {
             const first = await t.get('/find/add', { as: owner, multipart: { image: png, fields: { link: 'https://openvibe.media/o/med_01' } } });
             assert.strictEqual(first.status, 303, first.text);

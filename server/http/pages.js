@@ -170,13 +170,21 @@ function createPageRoutes(ctx) {
     r.post('/find/add', uploadMiddleware, async (req, res) => {
         if (!signedIn(req)) return page(req, res, { title: 'Sign in', body: raw(views.signIn({ title: 'Find a picture', text: 'Adding a picture to your Find needs an OpenVibe sign-in.', next: '/find' })) }, 401);
         if (!sameOrigin(req, config.baseUrl)) return notFromHere(req, res);
+        const addProblem = (problem, status) => page(req, res, { ...findMeta(), body: raw(toolViews.find({ signedIn: true, problem })) }, status);
+        // Like POST /api/v1/index: the owner's own bytes only, never a URL Vision would fetch and file under them.
+        if (bodyOf(req).image_url) return addProblem('Add a picture from your device; Find does not fetch a picture from a link. Nothing was stored.', 400);
         try {
             const image = await imageOf(req);
             const link = String(bodyOf(req).link || '').trim();
             await networkTools.index(req.viewer.subject, `own-${String(image.sha256).slice(0, 24)}`, image, link || null);
             return res.redirect(303, '/find?done=added');
         } catch (err) {
-            return page(req, res, { ...findMeta(), body: raw(toolViews.find({ signedIn: true, problem: friendly(err, 'That picture could not be added. Nothing was stored.') })) }, err instanceof VisionError ? err.status : 500);
+            // A missing, unreadable or oversized picture is the sender's to fix (400/413, as the API answers), not a fault here.
+            if (err && typeof err.code === 'string' && /^image\./.test(err.code)) {
+                const text = err.code === 'image.required' ? 'Choose a picture to add.' : `${String(err.message || 'That picture could not be read').replace(/^./, (c) => c.toUpperCase())}.`;
+                return addProblem(`${text} Nothing was stored.`, err.code === 'image.too_large' ? 413 : 400);
+            }
+            return addProblem(friendly(err, 'That picture could not be added. Nothing was stored.'), err instanceof VisionError ? err.status : 500);
         }
     });
     r.post('/find/remove', async (req, res) => {
