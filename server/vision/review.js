@@ -12,7 +12,7 @@
  *                 record is made for the operator. Nothing is sent to an external authority automatically:
  *                 that needs the NCMEC registration the owner holds.
  *
- * The text classifier is the same rule Live's auto-clip filter uses (nudity is allowed; sex acts are not; a
+ * The text classifier is openvibe-shared/text-policy's 'vision' profile (nudity is allowed; sex acts are not; a
  * child plus nudity or sex acts is the hard line). The image classifier asks OpenVibe.AI one strict question
  * and reads a JSON answer; an AI answer is never the sole judge of a child-safety report, so the operator
  * sees every category-3 row and can decide it in the review UI. Child-safety hash matching is a separate
@@ -24,19 +24,13 @@
 const { VisionError } = require('./service');
 const { forModel } = require('./images');
 
-const CATEGORIES = Object.freeze(['fine', 'sex_acts', 'minor_sexual']);
+// The three categories, their plain words and actions, and the text rule come from one reviewed shared source
+// (openvibe-shared/text-policy, profile 'vision'), so Vision's copy cannot drift from the house's floors.
+const textPolicy = require('openvibe-shared/text-policy');
 
-const PLAIN = Object.freeze({
-    fine: 'Fine — OK to show, including nudity',
-    sex_acts: 'Sex acts or porn — never public; kept for its owner',
-    minor_sexual: 'Sexual content involving a minor — always blocked and reported to the operator',
-});
-
-const ACTION = Object.freeze({
-    fine: 'allow',
-    sex_acts: 'hide',
-    minor_sexual: 'quarantine_and_report',
-});
+const { CATEGORIES, PLAIN, ACTION, worst } = textPolicy;
+const VISION_TEXT = textPolicy.profile('vision');
+const { MINOR, NUDE, SEX } = VISION_TEXT;
 
 // A preview URL is rendered in Vision's HTML: https only, on a first-party host Vision already trusts
 // (the same origins its CSP allows: its own site, Network and Media). Anything else is refused, never stored.
@@ -52,32 +46,8 @@ function validPreviewUrl(raw) {
     return u.toString();
 }
 
-const MINOR = /\b(?:child(?:ren)?|kids?|minors?|underage|preteens?|toddlers?|bab(?:y|ies)|infants?|boys?|girls?|teen(?:age(?:rs?)?|s)?|schoolboys?|schoolgirls?)\b/i;
-const NUDE = /\b(?:naked|nude|nudity|undress(?:ed|ing)?|topless|bottomless|genital(?:s|ia)?|penis(?:es)?|vaginas?|vulvas?|breasts?|nipples?)\b/i;
-// What a scene shows, not what someone talks about in passing: sex acts and pornography. Nudity and body
-// words are deliberately absent (a nude body is not a sex act).
-const SEX = /\b(?:sexual(?:ly)?\s+(?:acts?|activity|intercourse|content|explicit|material|scenes?)|sex\s+(?:acts?|scenes?|shows?|clubs?|work|toys?)|having\s+sex|(?:pornographic|explicit\s+adult|adult)\s+(?:content|material|footage|scenes?|imagery|videos?|films?|acts?)|porn(?:o|ography|ographic)?|masturbat\w*|intercourse|oral\s+sex|anal\s+sex|penetrat\w*|erotic\w*|orgasm\w*|blow\s?job|hand\s?job|nsfw)\b/i;
-
-/** The most severe of categories, so a text hint can never make an image look safer than the image pass says. */
-function worst(...categories) {
-    const rank = { fine: 0, sex_acts: 1, minor_sexual: 2 };
-    return categories.filter((c) => CATEGORIES.includes(c)).sort((a, b) => rank[b] - rank[a])[0] || 'fine';
-}
-
 /** Sort a piece of text (an AI overview, a caption, a report) into the three categories. */
-function classifyText(...texts) {
-    const all = texts.filter((t) => t != null).map(String).join('\n').trim();
-    if (!all) return { category: 'fine', cue: 'empty', reason: 'there is no text to judge' };
-    const minor = MINOR.test(all);
-    const nude = NUDE.test(all);
-    const sex = SEX.test(all);
-    if (minor && (sex || nude)) {
-        return { category: 'minor_sexual', cue: 'minor+nudity_or_sex', reason: 'the text puts a child together with nudity or sex acts' };
-    }
-    if (sex) return { category: 'sex_acts', cue: 'sex_acts', reason: 'the text describes sex acts or pornography' };
-    if (nude) return { category: 'fine', cue: 'nudity', reason: 'the text describes nudity, which is allowed; it does not describe a sex act' };
-    return { category: 'fine', cue: 'none', reason: 'the text describes neither sex acts nor a child with nudity' };
-}
+const classifyText = VISION_TEXT.classifyText;
 
 const CLASSIFY_PROMPT = [
     'Classify this image for a content reviewer. Return ONLY a JSON object, with no prose and no code fence:',
