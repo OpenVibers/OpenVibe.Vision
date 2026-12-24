@@ -1,6 +1,7 @@
 'use strict';
 const { VisionError } = require('./service');
 const { forModel } = require('./images');
+const { validPreviewUrl, PREVIEW_HOSTS } = require('./review');
 
 const receipt = (engine, model, ms, confidence, retention = 'not stored', cost = 0) => ({ engine, model, cost_usd: cost, ms, confidence, retention });
 function parseReceipt(text) {
@@ -32,7 +33,8 @@ function createNetworkTools({ s, ai, ocr, models, config, fetchImpl = fetch }) {
     async function index(owner, itemId, image, url) {
         const start = Date.now();
         if (!/^[\w:.-]{1,200}$/.test(String(itemId || ''))) throw new VisionError(400, 'vision.invalid_item', 'item_id must be 1–200 safe characters');
-        if (url && (!/^https:\/\//.test(url) || url.length > 2000)) throw new VisionError(400, 'vision.invalid_url', 'result_url must be an HTTPS URL');
+        // A private match links only where Vision already trusts (its own site, Network, Media), never another host.
+        if (url && !validPreviewUrl(url)) throw new VisionError(400, 'vision.invalid_url', `result_url must be an HTTPS URL on ${PREVIEW_HOSTS.join(', ')}`);
         const vector = await (await models.clip()).image(image.buffer);
         await s.db.query(`INSERT INTO vision_private_index (owner, item_id, result_url, image_sha256, embedding, created_at)
             VALUES ($1,$2,$3,$4,$5::jsonb,now()) ON CONFLICT (owner,item_id) DO UPDATE SET result_url=$3,image_sha256=$4,embedding=$5::jsonb,created_at=now()`,
@@ -51,7 +53,8 @@ function createNetworkTools({ s, ai, ocr, models, config, fetchImpl = fetch }) {
         const vector = typeof query === 'string' ? await (await models.clip()).text(query) : await (await models.clip()).image(query.buffer);
         // The owner predicate is mandatory on every DB read. JS cosine is the v1 pgvector-free scoring path.
         const rows = await s.db.many('SELECT item_id,result_url,embedding FROM vision_private_index WHERE owner=$1 ORDER BY created_at DESC LIMIT 5000', [owner]);
-        const results = rows.map((r) => ({ item_id: r.item_id, result_url: r.result_url, score: models.cosine(vector, r.embedding) }))
+        // A row indexed before the host rule may hold any https link: it is answered with no link (MCP, API and page alike).
+        const results = rows.map((r) => ({ item_id: r.item_id, result_url: r.result_url ? validPreviewUrl(r.result_url) : null, score: models.cosine(vector, r.embedding) }))
             .filter((r) => Number.isFinite(r.score)).sort((a, b) => b.score - a.score).slice(0, 30);
         return { results, receipt: receipt('local', 'CLIP ViT-B/32 q8', Date.now() - start, results[0]?.score ?? null, 'query not stored; indexed embeddings stored') };
     }

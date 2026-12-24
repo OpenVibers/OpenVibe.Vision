@@ -166,6 +166,8 @@ html[data-ov-motion=off] .vi-task:hover{transform: none}
 .vi-match-main a:hover { text-decoration: underline; }
 .vi-match-main small, .vi-findings-list small { color: var(--text-muted, #7386a3); font-size: .75rem; overflow-wrap: anywhere; }
 .vi-match-score { flex: none; font-size: .8125rem; font-weight: 800; color: var(--room-strong); font-variant-numeric: tabular-nums; }
+.vi-match-remove { flex: none; margin: 0; }
+.vi-match { align-items: center; }
 .vi-findings-list b { min-width: 7ch; font-size: .9375rem; }
 .vi-findings-list span { flex: 1; color: var(--text-secondary, #96a7c2); font-size: .8125rem; }
 .vi-steps { gap: 6px; }
