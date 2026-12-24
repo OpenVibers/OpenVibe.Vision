@@ -50,6 +50,17 @@ const signInHref = (html) => {
             }
         });
 
+        await check('words cut at 500 inside an emoji still show the guest page, and a whole emoji comes back', async () => {
+            // The page keeps the first 500 UTF-16 units: 499 letters and an emoji leave half of it, and the page was a 500.
+            const cut = await t.get(`/find?q=${'a'.repeat(499)}${encodeURIComponent('\u{1F600}')}`);
+            assert.strictEqual(cut.status, 200, cut.text.slice(0, 300));
+            assert.strictEqual(signInHref(cut.text), '/auth/login?next=%2Ffind');
+            const whole = await t.get(`/find?q=${encodeURIComponent('dog \u{1F600}')}`);
+            assert.strictEqual(whole.status, 200);
+            const next = new URL(signInHref(whole.text), 'https://openvibe.vision').searchParams.get('next');
+            assert.strictEqual(new URL(next, 'https://openvibe.vision').searchParams.get('q'), 'dog \u{1F600}');
+        });
+
         await check('the return is always this site\'s /find, whatever the words say', async () => {
             const r = await t.get(`/find?q=${encodeURIComponent('//evil.example/"><script>')}`);
             const href = signInHref(r.text);

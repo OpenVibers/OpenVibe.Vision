@@ -67,9 +67,10 @@ function problemNote(problem) {
 // ── Find ─────────────────────────────────────────────────────
 
 // Where a guest's sign-in comes back to: their own words still in the box (a search runs once they are signed in).
-// Always this site's /find; a return the sign-in could not carry (over 500 characters) is plain /find.
+// Always this site's /find; a return the sign-in could not carry (over 500 characters) is plain /find. The page cuts
+// the words at 500 UTF-16 units, which can split an emoji: a half left alone is dropped (encodeURIComponent throws on it).
 function findReturn(q) {
-    const words = String(q || '').trim();
+    const words = String(q || '').replace(/[\uD800-\uDFFF]/gu, '').trim();
     const back = words ? `/find?q=${encodeURIComponent(words)}` : '/find';
     return back.length > 500 ? '/find' : back;
 }
