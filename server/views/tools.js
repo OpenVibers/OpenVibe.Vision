@@ -10,6 +10,7 @@
  */
 const { esc } = require('../render/html');
 const kit = require('openvibe-shared/kit');
+const { aiFallbackChoice } = require('./fallback');
 
 function n(value, fallback = 0) {
     const x = Number(value);
@@ -186,8 +187,7 @@ ${examples([`<button class="vi-example" type="submit" name="example" value="rece
 <div class="vi-field-grid">
 <label class="vi-field"><span>Language</span><input name="lang" type="text" value="${esc(v.lang)}" maxlength="15" pattern="[a-z]{3}(\\+[a-z]{3}){0,3}"></label>
 </div>
-<label class="vi-check"><input type="checkbox" name="fallback" value="1"><span>If the local reader finds no text, ask OpenVibe.AI${signedIn ? '' : ' (needs a sign-in)'}</span></label>
-<p class="vi-fine">${ai ? 'The fallback runs only after the local pass, and only for a signed-in account.' : 'The AI fallback is off on this host; the local reader still works.'}</p>
+${aiFallbackChoice({ signedIn, ai, next: '/read' })}
 </details>
 </form>
 ${resultHtml}
