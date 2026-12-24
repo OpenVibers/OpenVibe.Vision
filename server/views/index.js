@@ -6,6 +6,7 @@
  * session replaces; the forms and results work without them. Ids and classes start with `vi-`.
  */
 const { esc, time } = require('../render/html');
+const { aiFallbackChoice } = require('./fallback');
 const sc = require('openvibe-shared/showcase');
 // The short home (the owner's rule, 2026-10-30): pick blocks and folds.
 const { pickBlock, foldAround } = require('../render/short');
@@ -184,9 +185,8 @@ ${problem ? `<p class="vi-note is-bad" role="alert">${esc(problem)}</p>` : ''}
 <form class="vi-form vi-card" id="vi-ocr-form" method="post" action="/ocr" enctype="multipart/form-data">
 ${imageFields()}
 <label class="vi-field"><span>Language</span><input name="lang" type="text" value="eng" maxlength="15" pattern="[a-z]{3}(\\+[a-z]{3}){0,3}"></label>
-<label class="vi-check"><input type="checkbox" name="fallback" value="1"><span>If the local reader finds no text, ask OpenVibe.AI${signedIn ? '' : ' (needs a sign-in)'}</span></label>
+${aiFallbackChoice({ signedIn, ai, next: '/ocr' })}
 <div class="vi-actions"><button class="vi-btn" type="submit">Read locally</button><a class="vi-btn vi-btn-quiet" href="/ask">Ask a question instead</a></div>
-${ai ? '' : '<p class="vi-fine">AI fallback is off on this host.</p>'}
 </form>
 ${result ? `<aside class="vi-card vi-result" id="vi-ocr-result"><h2>Reading</h2><pre class="vi-ocr-text">${esc(result.text || 'No text was found.')}</pre><dl class="vi-facts"><div><dt>Engine</dt><dd>${esc(result.model || result.engine || 'local')}</dd></div><div><dt>Confidence</dt><dd>${result.confidence == null ? '—' : esc(result.confidence)}</dd></div><div><dt>Time</dt><dd>${Number(result.latency_ms) || 0} ms</dd></div><div><dt>Cost</dt><dd>${esc(Number(result.cost_usd) || 0)} USD</dd></div></dl><p class="vi-fine">${esc(result.reason || 'The local reader answered first.')}</p></aside>` : '<aside class="vi-card vi-result vi-muted" id="vi-ocr-empty"><h2>No image yet</h2><p>Upload a PNG, JPEG, WebP, GIF, BMP, TIFF or AVIF and press Read locally. The words come back in reading order.</p></aside>'}
 </div>
