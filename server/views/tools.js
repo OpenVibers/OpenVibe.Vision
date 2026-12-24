@@ -75,7 +75,7 @@ function findReturn(q) {
     return back.length > 500 ? '/find' : back;
 }
 
-function find({ signedIn = false, q = '', result = null, problem = null, byImage = false } = {}) {
+function find({ signedIn = false, q = '', result = null, problem = null, byImage = false, notice = null } = {}) {
     const examplesHtml = examples([
         ['red bike by the pier', 'a dog on the sofa', 'the receipt from the market'].map((text) => `<a class="vi-example" href="/find?q=${encodeURIComponent(text)}">${esc(text)}</a>`).join(''),
     ]);
@@ -94,7 +94,7 @@ function find({ signedIn = false, q = '', result = null, problem = null, byImage
     if (!signedIn) {
         resultHtml = `<section class="vi-result-tool vi-result-empty" id="vi-find-empty">
 <h2>Your own pictures, never a public index</h2>
-<p>Sign in to search the pictures you have added to Vision from Pics, Media or Search. Nobody else can see the query or the matches.</p>
+<p>Sign in to add your own pictures and search them by describing them. Nobody else can see the query or the matches.</p>
 <p><a class="vi-btn" href="/auth/login?next=${encodeURIComponent(findReturn(q))}">Sign in with OpenVibe</a></p>
 <p class="vi-fine">No account needed to <a href="/read">read a picture</a> or <a href="/watch">watch a still</a>.</p>
 </section>`;
@@ -107,7 +107,8 @@ function find({ signedIn = false, q = '', result = null, problem = null, byImage
 <span class="vi-match-rank" aria-hidden="true">${i + 1}</span>
 <span class="vi-match-main">${m.result_url ? `<a href="${esc(m.result_url)}" rel="noopener">Open this picture</a>` : `<b>Picture ${esc(m.item_id)}</b>`}<small>${esc(m.item_id)}</small></span>
 <span class="vi-match-score">${Math.round(n(m.score) * 100)}%</span>
-</li>`).join('')}</ol>` : `<p>${byImage ? 'Nothing in your pictures looks like that one yet' : 'Nothing in your pictures matches those words yet'}. Add pictures from <a href="https://openvibe.media">Pics or Media</a>, then search again.</p><p class="vi-fine">Your matches stay private; index entries are tied to your account.</p>`}<p class="vi-fine">${esc(receipt.retention || 'Only your own indexed pictures are searched; the query is not stored.')}</p>`,
+<form class="vi-match-remove" method="post" action="/find/remove"><input type="hidden" name="item_id" value="${esc(m.item_id)}"><button class="vi-btn vi-btn-quiet" type="submit">Remove</button></form>
+</li>`).join('')}</ol>` : `<p>${byImage ? 'Nothing in your pictures looks like that one yet' : 'Nothing in your pictures matches those words yet'}. <a href="#vi-find-add">Add one of your pictures</a>, then search again.</p><p class="vi-fine">Your matches stay private; index entries are tied to your account.</p>`}<p class="vi-fine">${esc(receipt.retention || 'Only your own indexed pictures are searched; the query is not stored.')}</p>`,
             facts: took(receipt, 'not stored'),
         })}</div>`;
     } else {
@@ -118,6 +119,16 @@ function find({ signedIn = false, q = '', result = null, problem = null, byImage
 </section>`;
     }
 
+    // The owner's own way in: nothing reaches Find unless the owner adds it here or a site they use does it for them.
+    const emptyResult = Boolean(result) && !(Array.isArray(result.results) && result.results.length);
+    const addForm = signedIn ? `<details class="vi-disclose" id="vi-find-add"${emptyResult ? ' open' : ''}><summary>Add a picture to your Find</summary>
+<form class="vi-form" method="post" action="/find/add" enctype="multipart/form-data">
+${dropZone({ id: 'vi-find-add-file', label: 'Your picture', hint: 'or choose a file' })}
+<label class="vi-field" for="vi-find-add-link"><span>Where it lives (optional)</span><input id="vi-find-add-link" name="link" type="url" inputmode="url" maxlength="2000" placeholder="https://openvibe.media/o/med_…"></label>
+<p class="vi-fine">Only you can find it. Vision keeps a number summary of the picture, not the picture. A link must be on OpenVibe.Media, OpenVibe.Network or OpenVibe.Vision.</p>
+<div class="vi-actions"><button class="vi-btn" type="submit">Add to my Find</button></div>
+</form></details>` : '';
+
     const byImageForm = signedIn ? `<details class="vi-disclose"><summary>Or find by another picture</summary>
 <form class="vi-form" method="post" action="/find" enctype="multipart/form-data">
 ${dropZone({ id: 'vi-find-file', label: 'Drop the picture to match', hint: 'or choose a file' })}
@@ -127,9 +138,11 @@ ${dropZone({ id: 'vi-find-file', label: 'Drop the picture to match', hint: 'or c
     return `<div class="vi-wrap vi-tool" id="vi-find">
 ${header({ kicker: 'Find · private', title: 'Find a picture by words', lede: 'Search only your own pictures. Describe what you remember; no public index, no stranger identification.' })}
 ${problemNote(problem)}
+${notice ? `<p class="vi-note" role="status">${esc(notice)}</p>` : ''}
 ${guestNote}${form}
 ${examplesHtml}
 ${resultHtml}
+${addForm}
 ${byImageForm}
 ${apiNote({ children: `<p class="vi-fine">Pics, Media and Search call <code>POST /api/v1/index</code> to add a picture, then <code>GET /api/v1/find?q=</code> or <code>POST /api/v1/find</code> with an image. A person needs their own Network token; the owner is checked on every read.</p>` })}
 </div>`;
