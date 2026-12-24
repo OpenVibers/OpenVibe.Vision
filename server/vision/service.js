@@ -8,6 +8,7 @@
  * compare runs the same image through the local reader and one or more AI hints side by side, records each
  * sample and stores the aggregate. A model hint is never reported as the answerer: AI's provenance wins.
  */
+const contracts = require('openvibe-contracts');
 const { AiError } = require('./ai');
 const { forModel } = require('./images');
 
@@ -26,6 +27,9 @@ const TASKS = new Set(['ask', 'describe', 'identify', 'count', 'translate', 'ocr
 // VIS-6 wave 2: tasks whose prompt says everything (server/vision/ai.js TASK_PROMPTS), so they need no question. Each
 // always goes to the routed model: the local OCR reader cannot answer them.
 const PROMPTED = new Set(['meal', 'surroundings', 'plant', 'landmark', 'components']);
+// The tasks a compare runs: vision.compare-request@1's enum, which is also what vision_compare_samples accepts (0001).
+// A prompted task (meal, plant, …) is not one: it is refused before any engine runs, never saved as "ask".
+const COMPARE_TASKS = Object.freeze([...contracts.schema('vision.compare-request@1').properties.task.enum]);
 const READ_RE = /\b(read|say|says|said|text|word|words|label|labels|sign|signs|receipt|receipts|handwriting|ocr|written|print|printed|translate|translation|caption|menu|address|number)\b/i;
 const NON_RETAINING_FALLBACK_DETAIL = 'fallback cannot be combined with retain=false: OpenVibe.AI stores the text it answers; use the local reader without fallback or omit retain to allow the AI fallback';
 
@@ -226,7 +230,7 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
      */
     async function compare({ requester, subject = null, image, task = 'ask', question = '', models = [], lang = null }) {
         const t = asTask(task);
-        if (!t || t === 'compare') throw new VisionError(400, 'vision.invalid_task', 'compare needs ask, describe, identify, count, translate or ocr');
+        if (!t || !COMPARE_TASKS.includes(t)) throw new VisionError(400, 'vision.invalid_task', 'compare needs ask, describe, identify, count, translate or ocr');
         const started = Date.now();
         const q = String(question || '').trim().slice(0, 2000) || 'Read this image and describe what it shows.';
         const samples = [];
@@ -318,4 +322,4 @@ function createVision({ config, s, images, ocr, ai, store, log = console }) {
     return { ask, ocr: ocrImage, ephemeralOcrRetention, ocrEphemeral, compare, reviewUi, isReadTask, TASKS };
 }
 
-module.exports = { createVision, VisionError, isReadTask, asTask, TASKS, NON_RETAINING_FALLBACK_DETAIL };
+module.exports = { createVision, VisionError, isReadTask, asTask, TASKS, COMPARE_TASKS, NON_RETAINING_FALLBACK_DETAIL };

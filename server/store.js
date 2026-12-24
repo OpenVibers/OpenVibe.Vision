@@ -9,6 +9,7 @@
  * answers, mean latency and mean cost. v1 keeps the measurements; the public Arena leaderboards are v2.
  */
 const { wireReview, wireReport, wireReveal } = require('./vision/review');
+const { COMPARE_TASKS } = require('./vision/service');
 
 const iso = (v) => (v == null ? null : (v instanceof Date ? v.toISOString() : String(v)));
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
@@ -109,6 +110,8 @@ function createStore(s) {
     }
 
     async function saveCompare({ subject = null, requester, task = 'ask', image, question = null, samples = [] }) {
+        // The samples are saved under the task that ran: one outside the compare contract is refused, not relabelled.
+        if (!COMPARE_TASKS.includes(task)) throw new Error(`not a compare task: ${String(task).slice(0, 40)}`);
         return await s.tx(async (t) => {
             const answerId = s.newId('vis');
             const rows = (Array.isArray(samples) ? samples : []).slice(0, 8).map((x) => ({
@@ -137,7 +140,7 @@ function createStore(s) {
                 await t.exec(
                     `INSERT INTO vision_compare_samples (id, answer_id, subject, task, engine, requested_model, model, provider, route, ok, text, cost_usd, latency_ms, error_code, created_at)
                      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, now())`,
-                    [s.newId('vcm'), answerId, subject, ['ask', 'describe', 'ocr', 'translate', 'identify', 'count'].includes(task) ? task : 'ask',
+                    [s.newId('vcm'), answerId, subject, task,
                         x.engine, x.requested_model, x.model, x.provider, x.route, x.ok, x.text, x.costUsd, x.latencyMs, x.errorCode],
                 );
             }
@@ -167,7 +170,10 @@ function createStore(s) {
     /** Aggregate only: no subject, no image, no answer text. Enough for the v1 first proof and the v2 Arena. */
     async function benchmarks({ task = null, limit = 50 } = {}) {
         const n = Math.min(100, Math.max(1, Number(limit) || 50));
-        const args = []; let where = "ok = true AND model IS NOT NULL";
+        // Before plan 233 a compare of a prompted task (meal, plant, …) saved its samples as "ask": a sample whose answer
+        // ran another task is left out, so those rows never count as measurements of the task they were labelled.
+        const args = [];
+        let where = 'ok = true AND model IS NOT NULL AND NOT EXISTS (SELECT 1 FROM vision_answers a WHERE a.id = vision_compare_samples.answer_id AND a.task <> vision_compare_samples.task)';
         if (task) { args.push(String(task)); where += ` AND task = $${args.length}`; }
         args.push(n);
         const rows = await db.many(
