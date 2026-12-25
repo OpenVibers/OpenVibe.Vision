@@ -25,7 +25,7 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
             const r = await t.get('/');
             assert.strictEqual(r.status, 200);
             assert.strictEqual(r.headers.get('cache-control'), 'public, max-age=60');
-            assert.strictEqual(r.headers.get('vary'), 'Cookie');
+            assert.strictEqual(r.headers.get('vary'), 'Cookie, Accept');
             for (const marker of ['id="vi-home"', 'id="vi-try"', 'class="sc-room-scenes"', '<div id="navbar-mount"><nav', '<footer id="ov-footer"', '<main id="main"', '/ask', '/ocr', '/compare', '/ui-check']) assert.ok(r.text.includes(marker), marker);
             const types = jsonLd(r.text).map((x) => x['@type']);
             assert.ok(types.includes('WebSite'), types.join(','));
@@ -36,7 +36,7 @@ const PLANTED = '<style>body{background:#fff;color:#999}.wide{width:1600px}</sty
             const r = await t.get('/', { as: alice });
             assert.strictEqual(r.status, 200);
             assert.strictEqual(r.headers.get('cache-control'), 'private, no-store');
-            assert.strictEqual(r.headers.get('vary'), 'Cookie');
+            assert.strictEqual(r.headers.get('vary'), 'Cookie, Accept');
         });
 
         await check('image forms serve the shared upload picker with the server image limit', async () => {
