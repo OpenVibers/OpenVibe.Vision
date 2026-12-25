@@ -89,10 +89,8 @@ function load(env = process.env) {
         },
         models: {
             dir: require('path').resolve(env.DATA_DIR || require('path').join(__dirname, '..', 'data'), 'models'),
-            // Plan 3.3b (12-11): CLIP through OpenVibe.AI (clip-vit-b-32 on the shared node via Link), never loaded here.
-            // Production sets it; development keeps the local ONNX weights.
+            // Off by default: use the existing local weights. Opt-in pins the same model on the AI-managed private node.
             clipViaAi: env.VISION_CLIP_VIA_AI === '1',
-            clipModel: env.VISION_CLIP_MODEL || 'clip-vit-b-32',
         },
         offers: {
             dealsUrl: env.VISION_DEALS_SEARCH_URL || '',

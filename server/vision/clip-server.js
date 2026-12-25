@@ -20,7 +20,7 @@ const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
 const MAX_BODY = 40 * 1024 * 1024;
 
 function bad(res, status, message) {
-    res.writeHead(status, { 'content-type': 'application/json' });
+    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({ error: { message, type: status === 400 ? 'invalid_request_error' : 'server_error' } }));
 }
 
@@ -78,11 +78,12 @@ function createClipServer({ clip, log = console } = {}) {
             line = job.catch(() => {});
             job.then((vectors) => {
                 served += vectors.length;
-                res.writeHead(200, { 'content-type': 'application/json' });
+                res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
                 res.end(JSON.stringify({ object: 'list', model: MODEL, data: vectors.map((embedding, index) => ({ object: 'embedding', index, embedding })), usage: { prompt_tokens: 0, total_tokens: 0 } }));
-            }, (err) => {
-                if (log && log.warn) log.warn('[clip-server] embedding failed:', err && err.message);
-                bad(res, 503, (err && err.message) || 'the model failed');
+            }, () => {
+                // A decoder or model error can include details of an image. Report only the outcome.
+                if (log && log.warn) log.warn('[clip-server] embedding failed');
+                bad(res, 503, 'the model failed');
             });
         });
         return undefined;

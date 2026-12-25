@@ -3,24 +3,33 @@ const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
 const { VisionError } = require('./service');
+const { PRIVATE_CLIP_MODEL } = require('./ai');
+const MAX_CLIP_IMAGE_BYTES = 256 * 1024;
 
 function unit(data) {
     const v = Array.from(data, Number);
     const norm = Math.hypot(...v);
-    if (!norm || !v.every(Number.isFinite)) throw new VisionError(503, 'vision.model_failed', 'the local model returned an invalid embedding');
+    if (!norm || !Number.isFinite(norm) || !v.every(Number.isFinite)) throw new VisionError(503, 'vision.model_failed', 'the local model returned an invalid embedding');
     return v.map((x) => x / norm);
 }
 function cosine(a, b) { return a.length === b.length ? a.reduce((n, x, i) => n + x * b[i], 0) : -1; }
 /**
- * CLIP through OpenVibe.AI (plan 3.3b, 12-11): POST /v1/embeddings with model clip-vit-b-32 runs on the shared node
- * (Vision's CLIP server behind Link), so production never loads the weights. Texts and images land in the same space as
- * the local model's (the same Xenova/clip-vit-base-patch32), so stored vectors compare as before.
+ * Opt-in CLIP through OpenVibe.AI: the fixed private model runs on OpenVibe's shared node behind Link.
+ * Validate the same text/image vector space and no-retention provenance before comparing with saved vectors.
  */
-function clipViaAi(ai, model) {
+function clipViaAi(ai) {
     async function one(item) {
-        const out = await ai.call('POST', '/v1/embeddings', { model, input: [item] });
-        const v = out && Array.isArray(out.data) && out.data[0] && out.data[0].embedding;
-        if (!Array.isArray(v) || !v.length) throw new VisionError(503, 'vision.clip_unavailable', 'OpenVibe.AI gave no CLIP embedding');
+        let out;
+        try { out = await ai.call('POST', '/v1/embeddings', { model: PRIVATE_CLIP_MODEL, input: [item] }); }
+        catch { throw new VisionError(503, 'vision.clip_unavailable', 'Private CLIP is unavailable'); }
+        const placement = out?.x_openvibe;
+        const row = Array.isArray(out?.data) && out.data.length === 1 ? out.data[0] : null;
+        const v = row?.embedding;
+        if (out?.model !== PRIVATE_CLIP_MODEL || placement?.provider !== 'local' || placement.cost_usd !== 0
+            || placement.privacy?.label !== 'private' || placement.privacy.retention !== 'none' || placement.privacy.training !== false
+            || row?.index !== 0 || !Array.isArray(v) || v.length !== 512 || !v.every(Number.isFinite) || !v.some((n) => n !== 0)) {
+            throw new VisionError(503, 'vision.clip_unavailable', 'OpenVibe.AI did not return a verified private CLIP embedding');
+        }
         return unit(v);
     }
     return {
@@ -29,6 +38,7 @@ function clipViaAi(ai, model) {
         // KB, so a picture fits Bot's 400 KB command and Link's 2 MB item instead of travelling at full size.
         async image(buffer) {
             const small = await sharp(buffer).rotate().resize({ width: 224, height: 224, fit: 'outside', withoutEnlargement: true }).jpeg({ quality: 90 }).toBuffer();
+            if (small.length > MAX_CLIP_IMAGE_BYTES) throw new VisionError(413, 'vision.clip_too_large', 'The prepared CLIP image exceeds 256 KiB');
             return one({ image: small.toString('base64') });
         },
     };
@@ -39,12 +49,16 @@ function createLocalModels({ config, clip: fakeClip, detector: fakeDetector, ai 
     const clipDir = path.join(root, 'clip');
     const detectorDir = path.join(root, 'detr');
     let clipPromise; let detectorPromise;
-    const viaAi = Boolean(config.models.clipViaAi && ai && ai.enabled);
-    const clipReady = () => Boolean(fakeClip || viaAi || (fs.existsSync(path.join(clipDir, 'onnx/text_model_quantized.onnx')) && fs.existsSync(path.join(clipDir, 'onnx/vision_model_quantized.onnx'))));
+    const viaAi = config.models.clipViaAi === true;
+    const clipReady = () => Boolean(fakeClip || (viaAi ? ai?.enabled
+        : fs.existsSync(path.join(clipDir, 'onnx/text_model_quantized.onnx')) && fs.existsSync(path.join(clipDir, 'onnx/vision_model_quantized.onnx'))));
     const detectorReady = () => Boolean(fakeDetector || fs.existsSync(path.join(detectorDir, 'onnx/model_quantized.onnx')));
     async function clip() {
         if (fakeClip) return fakeClip;
-        if (viaAi) return clipViaAi(ai, config.models.clipModel || 'clip-vit-b-32');
+        if (viaAi) {
+            if (!ai?.enabled) throw new VisionError(503, 'vision.clip_unavailable', 'Private CLIP requires OpenVibe.AI');
+            return clipViaAi(ai);
+        }
         if (!clipReady()) throw new VisionError(503, 'vision.clip_unavailable', 'local CLIP weights are missing; run npm run models:fetch');
         if (!clipPromise) clipPromise = (async () => {
             const { env, AutoTokenizer, AutoProcessor, CLIPTextModelWithProjection, CLIPVisionModelWithProjection, RawImage } = await import('@huggingface/transformers');
