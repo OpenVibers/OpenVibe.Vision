@@ -10,7 +10,7 @@ const { ids } = require('openvibe-contracts');
 const { boot, check, done } = require('./helpers/boot');
 const { createNetworkSender, uncovered } = require('openvibe-sdk/account-data');
 const { signDeliveryHeaders } = require('openvibe-sdk/events');
-const { TABLES } = require('../server/identity/account-data');
+const { TABLES, TASK_KEYED } = require('../server/identity/account-data');
 const { testDb } = require('./helpers/db');
 
 const A = ids.newId('user');
@@ -47,9 +47,11 @@ async function startNetworkStub() {
         try {
             const missing = await uncovered(d.db, {
                 tables: TABLES,
+                taskKeyed: TASK_KEYED,
                 exempt: {
                     account_data_events: 'the ledger of requests itself: which export and deletion vision applied',
                     vision_review_reveals: 'operator audit: who opened evidence and when, kept with the report for accountability',
+                    'vision_image_reviews.subject': 'operator audit: the staff member who submitted the review (only staff may), kept with the owner\'s review and its report for accountability',
                 },
             });
             assert.deepStrictEqual(missing, [], `a table with a person column is neither covered nor exempted: ${missing.join(', ')}`);
