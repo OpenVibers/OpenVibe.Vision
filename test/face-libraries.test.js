@@ -228,6 +228,43 @@ function fakeModel() {
             }
         });
 
+        await check('ADR-033: the person an owner named reads and erases their names, crops, templates and requests, never the owner\'s rest', async () => {
+            const known = (await create(cy, { camera_ids: [camera()], region: 'US-IL' })).json();
+            const asked = (await create(cy, { camera_ids: [camera()], region: 'US-TX' })).json();
+            t.network.allowFace(bo.subject, true);
+            vector([0, 0, 1, 0]);
+            const named = (await enrol(cy, known.id, { name: 'Bo here', subject: bo.subject })).json().person;
+            assert.strictEqual(named.has_template, true);
+            const own = (await enrol(cy, (await create(cy, { camera_ids: [camera()], region: 'US-CA' })).json().id, { name: 'Cy self' })).json().person;
+            t.network.allowFace(bo.subject, false);
+            const waiting = (await enrol(cy, asked.id, { name: 'Bo there', subject: bo.subject })).json();
+            assert.strictEqual(waiting.person.status, 'pending_consent');
+
+            const part = await t.ctx.accountData.exportPart(bo.subject);
+            const file = (name) => (part.files.find((f) => f.name === name) || {}).content;
+            assert.ok(file('face-library-named.json').some((p) => p.id === named.id && p.name === 'Bo here'));
+            assert.ok(file('face-library-named.json').some((p) => p.id === waiting.person.id));
+            assert.ok(file('face-consent-requests-named.json').some((r) => r.person_id === waiting.person.id && r.status === 'pending'));
+            const sent = JSON.stringify(part.files.filter((f) => f.name.endsWith('-named.json')));
+            assert.ok(!sent.includes(cy.subject), 'the owner is not in the named person\'s export');
+            assert.ok(!sent.includes('token_hash') && !sent.includes('ciphertext'));
+
+            const erased = await t.ctx.accountData.erase([bo.subject]);
+            assert.ok(erased.erased.face_library_people >= 2);
+            assert.ok(erased.erased.face_consent_requests >= 1);
+            assert.ok(erased.erased.face_templates >= 1);
+            for (const [table, column] of [['face_library_people', 'subject'], ['face_consent_requests', 'subject']]) {
+                assert.strictEqual(Number(await db.value(`SELECT COUNT(*)::int AS n FROM ${table} WHERE ${column}=$1`, [bo.subject])), 0, table);
+            }
+            for (const table of ['face_library_crops', 'face_consent_requests']) {
+                assert.strictEqual(Number(await db.value(`SELECT COUNT(*)::int AS n FROM ${table} WHERE person_id = ANY($1::text[])`, [[named.id, waiting.person.id]])), 0, table);
+            }
+            assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM face_templates WHERE scope = ANY($1::text[])', [[named.id, waiting.person.id]])), 0);
+            // The owner keeps their libraries and the face they named without an account.
+            assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM face_libraries WHERE id = ANY($1::text[])', [[known.id, asked.id]])), 2);
+            assert.strictEqual(Number(await db.value('SELECT COUNT(*)::int AS n FROM face_templates WHERE scope=$1', [own.id])), 1);
+        });
+
         await check('ADR-033 export and erasure cover the familiar-face tables', async () => {
             const lib = (await create(ana, { camera_ids: [camera()], region: 'US-CA' })).json();
             vector([1, 1, 0, 0]);
