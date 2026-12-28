@@ -378,6 +378,6 @@ Offer discovery is configured by `VISION_DEALS_SEARCH_URL` and `VISION_SHOES_SEA
 
 <!-- versions:start -->
 - openvibe-contracts: v0.515.0
-- openvibe-sdk: v0.261.0
+- openvibe-sdk: v0.262.0
 - openvibe-shared: v4.556.0
 <!-- versions:end -->
