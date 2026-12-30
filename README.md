@@ -279,6 +279,26 @@ No image bytes are stored. The review row keeps the caller's object reference (`
 provenance and an optional first-party preview URL. A review does not publish a `vision.result.ready` event; the
 caller already has the row.
 
+### The free first look
+
+A service holding `vision.image.review` may send `first_look: true` with its picture and `object_id` (Live's
+preview pictures, #2163). Private CLIP (the local weights, or `local/clip-vit-b-32` through OpenVibe.AI when
+`VISION_CLIP_VIA_AI=1`) compares the picture with a few plain descriptions of what is on screen. The answer is
+always `200` with `first_look.outcome`:
+
+| Outcome | When | Spent |
+|---|---|---|
+| `ordinary` | the score is below `VISION_FIRST_LOOK_THRESHOLD` (default `0.15`, cautious: more pictures go on) | nothing |
+| `reviewed` | at or above it: the ordinary review ran; the usual `review`, `category`, `action` and `report` follow | one review |
+| `limited` | `reason: object_recent` (this caller sent this object in the last ten minutes) or `budget` (today's `VISION_FIRST_LOOK_DAILY_SENDS`, default 200, or `VISION_FIRST_LOOK_DAILY_USD`, default 0.50, is reached) | nothing |
+| `doubtful` | at or above it, but the caller sent `send: false` (its dry run) | nothing |
+| `unavailable` | `reason: off` (`VISION_FIRST_LOOK` is not `1`, the default) or `clip_unavailable` | nothing |
+
+A person's token gets `403 vision.first_look_service_only`. For an ordinary picture nothing is kept but a count per
+caller and UTC day (`vision_first_look_daily`); no picture, score, object reference or words about anybody. Staff
+read the numbers (looked at, sent on, each category, cost, last 30 days) as `first_look` on `GET /api/v1/review`.
+`node scripts/first-look-threshold.js` measures the threshold on pictures it draws itself, never on real material.
+
 ## Pages
 
 All server-rendered through the OpenVibe Frame (`openvibe-shared/shell`), readable without JavaScript, semantic HTML

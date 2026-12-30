@@ -92,6 +92,15 @@ function load(env = process.env) {
             // Off by default: use the existing local weights. Opt-in pins the same model on the AI-managed private node.
             clipViaAi: env.VISION_CLIP_VIA_AI === '1',
         },
+        // The free first look (POST /api/v1/review with first_look: true): private CLIP scores a service's picture
+        // against a few plain descriptions; only a doubtful one goes on to the paid review. Off by default. The
+        // threshold is the share of CLIP's probability on the doubtful descriptions; low is cautious (more go on).
+        firstLook: {
+            on: env.VISION_FIRST_LOOK === '1',
+            threshold: (() => { const n = Number(env.VISION_FIRST_LOOK_THRESHOLD || 0.15); return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0.15; })(),
+            dailySends: Math.max(0, int(env.VISION_FIRST_LOOK_DAILY_SENDS, 200)),
+            dailyUsd: Math.max(0, Number(env.VISION_FIRST_LOOK_DAILY_USD || 0.5) || 0),
+        },
         offers: {
             dealsUrl: env.VISION_DEALS_SEARCH_URL || '',
             shoesUrl: env.VISION_SHOES_SEARCH_URL || '',

@@ -31,7 +31,7 @@ const { CATEGORIES, validPreviewUrl } = require('../vision/review');
 const { isStaff } = require('../identity/staff');
 
 function createApi(ctx) {
-    const { config, s, principal, store, vision, review, ai, ocr, fetchImpl, networkTools, models: localModels, eventPublisher } = ctx;
+    const { config, s, principal, store, vision, review, firstLook, ai, ocr, fetchImpl, networkTools, models: localModels, eventPublisher } = ctx;
     const r = asyncRouter();
     const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: config.images.maxMb * 1024 * 1024, files: 1 } });
 
@@ -76,6 +76,8 @@ function createApi(ctx) {
         return next(err);
     });
 
+    const yes = (v) => v === true || v === 1 || /^(1|true|yes)$/i.test(String(v == null ? '' : v));
+    const no = (v) => v === false || v === 0 || /^(0|false|no)$/i.test(String(v == null ? '' : v));
     function bodyOf(req) { return req.body && typeof req.body === 'object' ? req.body : {}; }
     async function imageOf(req) {
         const b = bodyOf(req);
@@ -324,6 +326,19 @@ function createApi(ctx) {
             return problem(res, 400, 'vision.invalid_preview_url', 'preview_url must be an https URL on openvibe.vision, openvibe.network or openvibe.media');
         }
         const previewUrl = b.preview_url ? validPreviewUrl(b.preview_url) : null;
+        if (yes(b.first_look)) {
+            // The free first look: a service's own picture of its own object, scored by private CLIP (first-look.js).
+            if (!isMachine(req)) return problem(res, 403, 'vision.first_look_service_only', 'first_look is for a service token holding vision.image.review');
+            if (!req.file && !b.image && !b.image_url) return invalid(res, 'first_look needs an image');
+            if (!objectId) return invalid(res, 'first_look needs object_id: a picture is sent on at most once per object in ten minutes');
+            const out = await firstLook.look({
+                requester: req.principal.requester, image: await imageOf(req), send: !no(b.send),
+                reviewArgs: { objectType, objectId, objectApp, ownerSubject, previewUrl, mediaObjectId, mediaApp, text, note: b.note == null ? null : String(b.note).slice(0, 300) },
+            });
+            if (!out.review) return out;
+            const rv = out.review;
+            return { first_look: out.first_look, review: rv, category: rv.category, plain_words: rv.plain_words, action: rv.action, public: rv.public, status: rv.status, report: rv.report };
+        }
         const image = req.file || b.image || b.image_url ? await imageOf(req) : null;
         const out = await review.review({
             requester: req.principal.requester || 'anonymous',
@@ -332,7 +347,7 @@ function createApi(ctx) {
             note: b.note == null ? null : String(b.note).slice(0, 300),
         });
         return { review: out, category: out.category, plain_words: out.plain_words, action: out.action, public: out.public, status: out.status, report: out.report };
-    }, 201));
+    }, yes(bodyOf(req).first_look) ? 200 : 201));
 
     r.get('/review/reports', staffOr('vision.review.read', 'read the operator report queue'), async (req, res) => {
         const status = req.query.status == null ? 'open' : String(req.query.status);
@@ -358,7 +373,7 @@ function createApi(ctx) {
         if (status && !['auto', 'decided'].includes(status)) return invalid(res, 'status must be auto or decided');
         const reviews = await store.listReviews({ category, status, limit: req.query.limit });
         res.set('Cache-Control', 'private, no-store');
-        return res.json({ count: reviews.length, counts: await store.reviewCounts(), reviews });
+        return res.json({ count: reviews.length, counts: await store.reviewCounts(), first_look: await firstLook.numbers(), reviews });
     });
 
     r.post('/review/:id/decide', staffOr('vision.review.decide', 'decide a review'), async (req, res) => {
