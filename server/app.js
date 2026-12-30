@@ -81,7 +81,7 @@ async function createApp(opts = {}) {
     const faceLibraries = createFaceLibraries({ s, config, model: facesModel, faces, network: consentRegistry, log });
     const models = require('./vision/local-models').createLocalModels({ config, clip: opts.clip, detector: opts.detector, ai });
     const networkTools = require('./vision/network-tools').createNetworkTools({ s, ai, ocr, models, config, fetchImpl });
-    const firstLook = require('./vision/first-look').createFirstLook({ config, s, models, review, log });
+    const firstLook = require('./vision/first-look').createFirstLook({ config, s, models, review, store, log });
 
     // Account export and deletion (ADR-033). The sender posts to Network's internal routes with this service's own
     // client-credentials token; a test injects a stand-in through opts.accountSend.

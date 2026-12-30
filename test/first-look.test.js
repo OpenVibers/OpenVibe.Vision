@@ -23,6 +23,7 @@ const configLib = require('../server/config');
     const t = await boot({ clip });
     const staff = t.network.addUser('ops', { role: 'admin' });
     const png = await t.textImage('A DRAWN TEST CARD');
+    const png2 = await t.textImage('ANOTHER DRAWN CARD');
     const live = () => t.network.serviceToken({ sub: 'svc:live', cap: ['vision.image.review'] });
     const paid = () => t.aiServer.requests.filter((x) => x.path === '/v1/chat/completions').length;
     const look = (fields, bearer = live()) => t.get('/api/v1/review', { bearer, multipart: { fields: { first_look: 'true', object_type: 'live.preview', object_app: 'live', ...fields }, image: png } });
@@ -89,8 +90,8 @@ const configLib = require('../server/config');
         });
 
         await check('one paid review per object in ten minutes, also after a restart', async () => {
-            const again = await look({ object_id: 'stream-9' });
-            assert.deepStrictEqual([again.json().first_look.outcome, again.json().first_look.reason], ['limited', 'object_recent']);
+            const newer = await t.get('/api/v1/review', { bearer: live(), multipart: { fields: { first_look: 'true', object_type: 'live.preview', object_app: 'live', object_id: 'stream-9' }, image: png2 } });
+            assert.deepStrictEqual([newer.json().first_look.outcome, newer.json().first_look.reason], ['limited', 'object_recent']);
             const restarted = createFirstLook({ config: t.config, s: t.ctx.s, models: t.ctx.models, review: t.ctx.review, log: { warn() {} } });
             const image = { buffer: png, sha256: 'a'.repeat(64), mime: 'image/png', bytes: png.length };
             const out = await restarted.look({ requester: 'service:live', image, reviewArgs: { objectType: 'live.preview', objectId: 'stream-9', objectApp: 'live' } });
@@ -139,6 +140,87 @@ const configLib = require('../server/config');
             assert.ok(x.cost_usd > 0);
             assert.deepStrictEqual(Object.keys(n.days[0]).sort(), ['cost_usd', 'day', 'doubtful', 'fine', 'limited', 'looked', 'minor_sexual', 'ordinary', 'requester', 'sent', 'sex_acts', 'unavailable']);
             assert.strictEqual((await t.get('/api/v1/review', { bearer: live() })).status, 403);
+        });
+
+        await check('severe words beside an ordinary-looking picture are never answered ordinary: the review runs, free text rule first', async () => {
+            picture = [1, 0];
+            t.aiServer.setText('{"sexual": false, "nudity": false, "minor": false, "sex_acts": false, "reason": "a drawn test card"}');
+            const before = paid();
+            const r = await look({ object_id: 'stream-text-1', text: 'live sex show' });
+            assert.strictEqual(r.status, 200, r.text);
+            assert.deepStrictEqual([r.json().first_look.outcome, r.json().category, r.json().public], ['reviewed', 'sex_acts', false]);
+            assert.strictEqual(paid(), before + 1);
+            const dry = await look({ object_id: 'stream-text-2', text: 'hardcore porn', send: 'false' });
+            assert.strictEqual(dry.json().first_look.outcome, 'doubtful');
+            clipDown = true;
+            const down = await look({ object_id: 'stream-text-3', text: 'naked child' });
+            clipDown = false;
+            assert.strictEqual(down.status, 200, down.text);
+            assert.deepStrictEqual([down.json().first_look.outcome, down.json().category], ['reviewed', 'minor_sexual']);
+            assert.ok(down.json().report && down.json().report.id, 'the operator report of the hard line is made');
+        });
+
+        await check('a paid answer the reviewer cannot read still counts against the daily cost cap', async () => {
+            picture = [0, 1];
+            t.aiServer.setText('I cannot help with that.');
+            const before = Number((await today()).cost_usd);
+            const r = await look({ object_id: 'stream-garbled' });
+            assert.strictEqual(r.status, 503, r.text);
+            assert.ok(Number((await today()).cost_usd) - before >= 0.0004 - 1e-9, 'the AI cost of the unreadable answer is counted');
+            const sent = (await t.ctx.s.db.maybe("SELECT cost_usd FROM vision_image_reviews WHERE object_id = 'stream-garbled'"));
+            assert.strictEqual(sent, null);
+            // The twin: the ordinary review keeps the same charged cost on the row the severe words decided.
+            const plain = await t.get('/api/v1/review', { bearer: live(), multipart: { fields: { object_type: 'live.preview', object_id: 'stream-garbled-2', text: 'live sex show' }, image: png } });
+            assert.strictEqual(plain.status, 201, plain.text);
+            assert.deepStrictEqual([plain.json().category, plain.json().review.cost_usd], ['sex_acts', 0.0004]);
+        });
+
+        await check('the same picture sent again (a retry after a timeout) gets the verdict it paid for, not limited, and pays nothing', async () => {
+            picture = [0, 1];
+            t.aiServer.setText('{"sexual": true, "minor": false, "sex_acts": true, "reason": "a drawn test card marked as a sex act"}');
+            const before = paid();
+            const first = await look({ object_id: 'stream-retry' });
+            assert.deepStrictEqual([first.json().first_look.outcome, first.json().category], ['reviewed', 'sex_acts']);
+            const again = await look({ object_id: 'stream-retry' });
+            assert.strictEqual(again.status, 200, again.text);
+            assert.deepStrictEqual([again.json().first_look.outcome, again.json().first_look.replay, again.json().first_look.cost_usd, again.json().category, again.json().review.id],
+                ['reviewed', true, 0, 'sex_acts', first.json().review.id]);
+            assert.strictEqual(paid(), before + 1);
+        });
+
+        await check('a limit never hides severe words: no milder saved verdict, and the free text rule answers when a send is capped', async () => {
+            picture = [0, 1];
+            t.aiServer.setText('{"sexual": false, "nudity": false, "minor": false, "sex_acts": false, "reason": "a drawn test card"}');
+            const before = paid();
+            const first = await look({ object_id: 'stream-words-later' });
+            assert.strictEqual(first.json().category, 'fine');
+            const worded = await look({ object_id: 'stream-words-later', text: 'live sex show' });
+            assert.strictEqual(worded.status, 200, worded.text);
+            assert.deepStrictEqual([worded.json().first_look.outcome, worded.json().first_look.reason, worded.json().category, worded.json().first_look.cost_usd],
+                ['reviewed', 'object_recent', 'sex_acts', 0]);
+            t.config.firstLook.dailySends = 0;
+            const capped = await look({ object_id: 'stream-words-capped', text: 'naked child' });
+            t.config.firstLook.dailySends = 200;
+            assert.deepStrictEqual([capped.json().first_look.outcome, capped.json().first_look.reason, capped.json().category], ['reviewed', 'budget', 'minor_sexual']);
+            assert.ok(capped.json().report && capped.json().report.id);
+            assert.strictEqual(paid(), before + 1);
+        });
+
+        await check('two looks at the same picture at once: one paid review, both get its verdict', async () => {
+            let calls = 0; let release;
+            const held = new Promise((resolve) => { release = resolve; });
+            const stub = { async review(args) { calls += 1; await held; return t.ctx.review.review(args); } };
+            const fl = createFirstLook({ config: t.config, s: t.ctx.s, models: t.ctx.models, review: stub, store: t.ctx.store, log: { warn() {} } });
+            const image = { buffer: png, sha256: 'b'.repeat(64), mime: 'image/png', bytes: png.length };
+            const args = () => ({ requester: 'service:live', image, reviewArgs: { objectType: 'live.preview', objectId: 'stream-twice', objectApp: 'live' } });
+            const a = fl.look(args());
+            const b = fl.look(args());
+            await new Promise((resolve) => setImmediate(resolve));
+            release();
+            const [x, y] = await Promise.all([a, b]);
+            assert.strictEqual(calls, 1);
+            assert.deepStrictEqual([x.first_look.outcome, y.first_look.outcome], ['reviewed', 'reviewed']);
+            assert.strictEqual(x.review.id, y.review.id);
         });
     } finally {
         await t.close();

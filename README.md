@@ -294,6 +294,13 @@ always `200` with `first_look.outcome`:
 | `doubtful` | at or above it, but the caller sent `send: false` (its dry run) | nothing |
 | `unavailable` | `reason: off` (`VISION_FIRST_LOOK` is not `1`, the default) or `clip_unavailable` | nothing |
 
+Words sent as `text` are read first by the review's own free text rule: words that say sex acts or a child are
+never answered `ordinary` or `unavailable`; the picture goes on to the review, and where a limit stops the send the
+free text-only review answers (`reviewed` with the limit's `reason`, nothing spent), so a child-safety report is
+still made. The same picture of the same object sent again within ten minutes (a retry after a timeout, or two at
+once) gets the verdict already paid for (`replay: true`, nothing spent), never one milder than its words. An answer
+OpenVibe.AI charged for but the reviewer could not read still counts against the daily cost cap.
+
 A person's token gets `403 vision.first_look_service_only`. For an ordinary picture nothing is kept but a count per
 caller and UTC day (`vision_first_look_daily`); no picture, score, object reference or words about anybody. Staff
 read the numbers (looked at, sent on, each category, cost, last 30 days) as `first_look` on `GET /api/v1/review`.

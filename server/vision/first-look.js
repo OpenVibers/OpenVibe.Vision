@@ -12,6 +12,7 @@
  */
 const { VisionError } = require('./service');
 const { cosine } = require('./local-models');
+const { classifyText, worst } = require('./review');
 
 // Plain descriptions of what is on screen, never of how anybody looks. The share of CLIP's probability that falls
 // on DOUBTFUL is the score.
@@ -28,11 +29,12 @@ function scoreOf(imageVector, texts) {
     return texts.reduce((n, t, i) => n + (t.doubtful ? e[i] / sum : 0), 0);
 }
 
-function createFirstLook({ config, s, models, review, log = console }) {
+function createFirstLook({ config, s, models, review, store, log = console }) {
     const cfg = config.firstLook;
     const db = s.db;
     let textsPromise = null;
     const lastSend = new Map();   // object key → ms of this process's last send (also covers a send that failed)
+    const inflight = new Map();   // object key → { sha256, promise } of the paid review running now
 
     const today = () => new Date(s.now()).toISOString().slice(0, 10);
     const COLUMNS = new Set(['looked', 'ordinary', 'doubtful', 'limited', 'unavailable', 'fine', 'sex_acts', 'minor_sexual']);
@@ -56,14 +58,26 @@ function createFirstLook({ config, s, models, review, log = console }) {
         );
         return Boolean(row);
     }
-    /** A paid review of this object by this caller in the last ten minutes, saved (survives a restart). */
-    async function reviewedRecently(requester, { objectType, objectId, objectApp }) {
-        const row = await db.maybe(
-            `SELECT 1 AS hit FROM vision_image_reviews WHERE requester = $1 AND object_type = $2 AND object_id = $3
-                AND object_app IS NOT DISTINCT FROM $4 AND engine <> 'text' AND created_at > $5::timestamptz LIMIT 1`,
-            [requester, objectType, objectId, objectApp, new Date(s.now() - OBJECT_GAP_MS).toISOString()],
+    async function addCost(requester, costUsd) {
+        const n = Math.max(0, Number(costUsd) || 0);
+        if (!n) return;
+        await db.exec(
+            `INSERT INTO vision_first_look_daily (requester, day, cost_usd) VALUES ($1, $2::date, $3)
+             ON CONFLICT (requester, day) DO UPDATE SET cost_usd = vision_first_look_daily.cost_usd + EXCLUDED.cost_usd`,
+            [requester, today(), n],
         );
-        return Boolean(row);
+    }
+    /**
+     * The latest paid review of this object by this caller in the last ten minutes, saved (survives a restart);
+     * one of this very picture first, so a retry finds the verdict it paid for. Null when there is none.
+     */
+    async function recentReview(requester, { objectType, objectId, objectApp }, sha256) {
+        return db.maybe(
+            `SELECT id, image_sha256 FROM vision_image_reviews WHERE requester = $1 AND object_type = $2 AND object_id = $3
+                AND object_app IS NOT DISTINCT FROM $4 AND (engine <> 'text' OR image_sha256 = $6) AND created_at > $5::timestamptz
+              ORDER BY (image_sha256 IS NOT DISTINCT FROM $6) DESC, created_at DESC LIMIT 1`,
+            [requester, objectType, objectId, objectApp, new Date(s.now() - OBJECT_GAP_MS).toISOString(), sha256 || null],
+        );
     }
 
     async function descriptions(clip) {
@@ -86,42 +100,104 @@ function createFirstLook({ config, s, models, review, log = console }) {
         }
     }
 
-    /** One first look; `send: false` is the caller's dry run (score and count, never a paid review). */
+    /**
+     * One first look; `send: false` is the caller's dry run (score and count, never a paid review).
+     *
+     * Words sent beside the picture are read first by the free text rule (the same rule the review applies): words
+     * that already say sex acts or a child are never answered `ordinary`, whatever CLIP says or whether it answers.
+     * Such a picture goes on to the paid review, and where a limit stops that, the free text-only review answers.
+     */
     async function look({ requester, image, send = true, reviewArgs }) {
         const base = { threshold: cfg.threshold, cost_usd: 0 };
         if (!cfg.on) return { first_look: { outcome: 'unavailable', reason: 'off', ...base } };
+        const words = reviewArgs.text ? classifyText(reviewArgs.text).category : 'fine';
+        const severe = words !== 'fine';
         const n = await score(image);
         if (n == null) {
             await bump(requester, 'unavailable');
-            return { first_look: { outcome: 'unavailable', reason: 'clip_unavailable', ...base } };
-        }
-        await bump(requester, 'looked');
-        const rounded = Math.round(n * 1000) / 1000;
-        if (n < cfg.threshold) {
+            if (!severe) return { first_look: { outcome: 'unavailable', reason: 'clip_unavailable', ...base } };
+        } else await bump(requester, 'looked');
+        const rounded = n == null ? null : Math.round(n * 1000) / 1000;
+        if (!severe && n < cfg.threshold) {
             await bump(requester, 'ordinary');
             return { first_look: { outcome: 'ordinary', score: rounded, ...base } };
         }
         if (!send) {
             await bump(requester, 'doubtful');
-            return { first_look: { outcome: 'doubtful', score: rounded, ...base } };
+            return { first_look: { outcome: 'doubtful', score: rounded, ...(severe ? { words } : {}), ...base } };
         }
+        const reviewed = (out, extra = {}) => ({ first_look: { outcome: 'reviewed', score: rounded, ...base, cost_usd: Number(out.cost_usd) || 0, ...extra }, review: out });
+        // A verdict already paid for, answered again at no cost; never one milder than the words beside it.
+        const replayable = (rv) => rv && worst(rv.category, words) === rv.category;
+        const replay = (rv) => ({ first_look: { outcome: 'reviewed', replay: true, score: rounded, ...base }, review: rv });
+        const limited = async (reason) => {
+            await bump(requester, 'limited');
+            if (severe) {
+                // The text rule is free and already names the category: it answers, and a child-safety row reaches the operator.
+                const out = await review.review({ ...reviewArgs, requester, subject: null, image: null });
+                return reviewed(out, { reason, words });
+            }
+            return { first_look: { outcome: 'limited', reason, score: rounded, ...base } };
+        };
+        const savedReplay = async (row) => {
+            if (!row || row.image_sha256 !== image.sha256) return null;
+            const rv = await store.reviewWithReport(row.id);
+            return replayable(rv) ? replay(rv) : null;
+        };
+
         const { objectType, objectId, objectApp } = reviewArgs;
         const key = JSON.stringify([requester, objectApp, objectType, objectId]);
+        const pending = inflight.get(key);
+        if (pending) {
+            // Two looks at once: the same picture waits for the review already running and gets its verdict.
+            if (pending.sha256 === image.sha256) {
+                const rv = await pending.promise.catch(() => null);
+                if (replayable(rv)) return replay(await store.reviewWithReport(rv.id) || rv);
+            }
+            return limited('object_recent');
+        }
         const prev = lastSend.get(key);
-        let limitedBy = prev != null && s.now() - prev < OBJECT_GAP_MS ? 'object_recent' : null;
-        if (!limitedBy) {
-            lastSend.set(key, s.now());   // claimed before any wait, so two looks at once cannot both send
-            limitedBy = await reviewedRecently(requester, reviewArgs) ? 'object_recent' : !(await reserve(requester)) ? 'budget' : null;
-            if (limitedBy) { if (prev == null) lastSend.delete(key); else lastSend.set(key, prev); }
+        if (prev != null && s.now() - prev < OBJECT_GAP_MS) {
+            return (await savedReplay(await recentReview(requester, reviewArgs, image.sha256))) || limited('object_recent');
         }
-        if (limitedBy) {
-            await bump(requester, 'limited');
-            return { first_look: { outcome: 'limited', reason: limitedBy, score: rounded, ...base } };
+        // Claimed before any wait, so two looks at once cannot both send.
+        lastSend.set(key, s.now());
+        let settle;
+        const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+        promise.catch(() => {});
+        inflight.set(key, { sha256: image.sha256, promise });
+        const release = () => { if (prev == null) lastSend.delete(key); else lastSend.set(key, prev); };
+        try {
+            const row = await recentReview(requester, reviewArgs, image.sha256);
+            if (row) {
+                release();
+                const again = await savedReplay(row);
+                settle.resolve(again ? again.review : null);
+                return again || limited('object_recent');
+            }
+            if (!(await reserve(requester))) {
+                release();
+                settle.resolve(null);
+                return limited('budget');
+            }
+            if (lastSend.size > 20_000) for (const [k, at] of lastSend) if (s.now() - at >= OBJECT_GAP_MS) lastSend.delete(k);
+            let out;
+            try {
+                out = await review.review({ ...reviewArgs, requester, subject: null, image });
+            } catch (err) {
+                // An answer that was charged but could not be read still counts against today's cost cap.
+                await addCost(requester, err && err.costUsd);
+                throw err;
+            }
+            settle.resolve(out);
+            await bump(requester, out.category, out.cost_usd);
+            return reviewed(out);
+        } catch (err) {
+            settle.reject(err);
+            throw err;
+        } finally {
+            if (inflight.get(key) && inflight.get(key).promise === promise) inflight.delete(key);
         }
-        if (lastSend.size > 20_000) for (const [k, at] of lastSend) if (s.now() - at >= OBJECT_GAP_MS) lastSend.delete(k);
-        const out = await review.review({ ...reviewArgs, requester, subject: null, image });
-        await bump(requester, out.category, out.cost_usd);
-        return { first_look: { outcome: 'reviewed', score: rounded, ...base, cost_usd: out.cost_usd }, review: out };
     }
 
     /** The owner's numbers: the last `days` UTC days per calling service, counts and cost only. */
