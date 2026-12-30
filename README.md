@@ -279,6 +279,34 @@ No image bytes are stored. The review row keeps the caller's object reference (`
 provenance and an optional first-party preview URL. A review does not publish a `vision.result.ready` event; the
 caller already has the row.
 
+### The free first look
+
+A service holding `vision.image.review` may send `first_look: true` with its picture and `object_id` (Live's
+preview pictures, #2163). Private CLIP (the local weights, or `local/clip-vit-b-32` through OpenVibe.AI when
+`VISION_CLIP_VIA_AI=1`) compares the picture with a few plain descriptions of what is on screen. The answer is
+always `200` with `first_look.outcome`:
+
+| Outcome | When | Spent |
+|---|---|---|
+| `ordinary` | the score is below `VISION_FIRST_LOOK_THRESHOLD` (default `0.15`, cautious: more pictures go on) | nothing |
+| `reviewed` | at or above it: the ordinary review ran; the usual `review`, `category`, `action` and `report` follow | one review |
+| `limited` | `reason: object_recent` (this caller sent this object in the last ten minutes) or `budget` (today's `VISION_FIRST_LOOK_DAILY_SENDS`, default 200, or `VISION_FIRST_LOOK_DAILY_USD`, default 0.50, is reached) | nothing |
+| `doubtful` | at or above it, but the caller sent `send: false` (its dry run) | nothing |
+| `unavailable` | `reason: off` (`VISION_FIRST_LOOK` is not `1`, the default) or `clip_unavailable` | nothing |
+
+Words sent as `text` are read first by the review's own free text rule: words that say sex acts or a child are
+never answered `ordinary` or `unavailable`; the picture goes on to the review, and where a limit stops the send the
+free text-only review answers (`reviewed` with the limit's `reason`, nothing spent), so a child-safety report is
+still made. The same picture of the same object sent again within ten minutes (a retry after a timeout, or two at
+once) gets the verdict already paid for (`replay: true`, nothing spent), never one milder than its words. An answer
+OpenVibe.AI charged for but the reviewer could not read still counts against the daily cost cap.
+
+A person's token, and an `app:`, `mod:` or `agent:` token even when it holds `vision.image.review`, gets
+`403 vision.first_look_service_only` (such a token asks for the ordinary review, without `first_look`). For an
+ordinary picture nothing is kept but a count per calling service and UTC day (`vision_first_look_daily`); no
+picture, score, object reference or words about anybody. Staff read the numbers (looked at, sent on, each category, cost, last 30 days) as `first_look` on `GET /api/v1/review`.
+`node scripts/first-look-threshold.js` measures the threshold on pictures it draws itself, never on real material.
+
 ## Pages
 
 All server-rendered through the OpenVibe Frame (`openvibe-shared/shell`), readable without JavaScript, semantic HTML

@@ -149,11 +149,15 @@ function wireReport(row) {
 
 function createReview({ config, s, ai, store, mediaView = null, log = console }) {
     /** When the image pass fails, only already-severe text may answer; harmless text can never clear it. */
-    function textOrUnavailable(byText, why) {
+    // `costUsd` is what OpenVibe.AI already charged for an answer that could not be read: it stays on the saved row,
+    // and on the error (not in its body) so a caller's spending cap counts it.
+    function textOrUnavailable(byText, why, costUsd = 0) {
         if (byText && (byText.category === 'sex_acts' || byText.category === 'minor_sexual')) {
-            return { ...byText, plain: PLAIN[byText.category], action: ACTION[byText.category], public: false, confidence: null, reason: `${byText.reason} (${why})` };
+            return { ...byText, costUsd, plain: PLAIN[byText.category], action: ACTION[byText.category], public: false, confidence: null, reason: `${byText.reason} (${why})` };
         }
-        throw new VisionError(503, 'vision.review_unavailable', `${why}; harmless text cannot clear an image the reviewer could not judge`);
+        const err = new VisionError(503, 'vision.review_unavailable', `${why}; harmless text cannot clear an image the reviewer could not judge`);
+        err.costUsd = costUsd;
+        throw err;
     }
 
     /**
@@ -176,7 +180,7 @@ function createReview({ config, s, ai, store, mediaView = null, log = console })
             return textOrUnavailable(byText, `the image pass was unavailable (${(err && (err.detail || err.message)) || 'no answer'})`);
         }
         const parsed = parseClassification(a.text);
-        if (!parsed) return textOrUnavailable(byText, 'the image pass returned no usable classification');
+        if (!parsed) return textOrUnavailable(byText, 'the image pass returned no usable classification', Math.max(0, Number(a.costUsd) || 0));
         const category = worst(parsed.category, byText ? byText.category : 'fine');
         return {
             category,

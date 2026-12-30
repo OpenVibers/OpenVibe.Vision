@@ -81,6 +81,7 @@ async function createApp(opts = {}) {
     const faceLibraries = createFaceLibraries({ s, config, model: facesModel, faces, network: consentRegistry, log });
     const models = require('./vision/local-models').createLocalModels({ config, clip: opts.clip, detector: opts.detector, ai });
     const networkTools = require('./vision/network-tools').createNetworkTools({ s, ai, ocr, models, config, fetchImpl });
+    const firstLook = require('./vision/first-look').createFirstLook({ config, s, models, review, store, log });
 
     // Account export and deletion (ADR-033). The sender posts to Network's internal routes with this service's own
     // client-credentials token; a test injects a stand-in through opts.accountSend.
@@ -93,7 +94,7 @@ async function createApp(opts = {}) {
     // until OpenVibe.Events takes them, so a failed publish is not lost. The relay starts in server/index.js.
     const eventOutbox = opts.eventOutbox || createVisionOutbox({ s, config, log, fetchImpl });
     const eventPublisher = opts.eventPublisher || createPublisher({ outbox: eventOutbox, log });
-    const ctx = { config, s, keys, sso, principal, store, ocr, ai, vision, review, faces, faceLibraries, consentRegistry, models, networkTools, accountData, accountSend, eventOutbox, eventPublisher, log, fetchImpl };
+    const ctx = { config, s, keys, sso, principal, store, ocr, ai, vision, review, firstLook, faces, faceLibraries, consentRegistry, models, networkTools, accountData, accountSend, eventOutbox, eventPublisher, log, fetchImpl };
 
     const app = express();
     // GET /openapi.json (SEO-3): this service's public API as OpenAPI 3.1, generated from the contracts
