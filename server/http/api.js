@@ -328,7 +328,9 @@ function createApi(ctx) {
         const previewUrl = b.preview_url ? validPreviewUrl(b.preview_url) : null;
         if (yes(b.first_look)) {
             // The free first look: a service's own picture of its own object, scored by private CLIP (first-look.js).
-            if (!isMachine(req)) return problem(res, 403, 'vision.first_look_service_only', 'first_look is for a service token holding vision.image.review');
+            // Only a Network service (svc:…): its counts row is per service (vision_first_look_daily requires service:…), and an
+            // app:, mod: or agent: token holding vision.image.review asks for the ordinary review instead.
+            if (!isMachine(req) || !String(req.principal.sub || '').startsWith('svc:')) return problem(res, 403, 'vision.first_look_service_only', 'first_look is for a service (svc:) token holding vision.image.review');
             if (!req.file && !b.image && !b.image_url) return invalid(res, 'first_look needs an image');
             if (!objectId) return invalid(res, 'first_look needs object_id: a picture is sent on at most once per object in ten minutes');
             const out = await firstLook.look({

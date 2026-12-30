@@ -5,7 +5,7 @@
  *
  *   off by default → unavailable, nothing spent; refused callers; ordinary → nothing sent, nothing kept but a count;
  *   doubtful → the ordinary review; one paid review per object in ten minutes (also after a restart); today's caps;
- *   the caller's dry run; CLIP out of reach → unavailable; the owner's numbers.
+ *   the caller's dry run; CLIP out of reach → unavailable; the owner's numbers; an app:/mod:/agent: token refused.
  */
 const assert = require('assert');
 const { boot, check, done } = require('./helpers/boot');
@@ -221,6 +221,43 @@ const configLib = require('../server/config');
             assert.strictEqual(calls, 1);
             assert.deepStrictEqual([x.first_look.outcome, y.first_look.outcome], ['reviewed', 'reviewed']);
             assert.strictEqual(x.review.id, y.review.id);
+        });
+
+        await check('an app:, mod: or agent: token holding vision.image.review: 403 for first_look, no count, nothing spent; its ordinary review still works', async () => {
+            picture = [0, 1];
+            t.aiServer.setText('{"sexual": false, "nudity": false, "minor": false, "sex_acts": false, "reason": "a drawn test card"}');
+            const before = paid();
+            const rowsBefore = (await t.ctx.s.db.many('SELECT requester FROM vision_first_look_daily')).map((r) => r.requester).sort();
+            // Tokens shaped as Network issues them (OpenVibe.Contracts identity/service-token-claims.v1).
+            const prj = 'prj_01HZZZZZZZZZZZZZZZZZZZZZZZ';
+            const machine = (sub, extra) => {
+                const now = Math.floor(Date.now() / 1000);
+                return t.network.signJwt({ iss: t.network.issuer(), sub, aud: ['openvibe.vision'], cap: ['vision.image.review'], iat: now, exp: now + 300, jti: `tok_${sub.slice(-6)}`, ...extra });
+            };
+            const tokens = {
+                'app:app_01HZZZZZZZZZZZZZZZZZZZZZZZ': machine('app:app_01HZZZZZZZZZZZZZZZZZZZZZZZ', { actor_type: 'app', project_id: prj, env: 'production' }),
+                'mod:mod_01HZZZZZZZZZZZZZZZZZZZZZZZ': machine('mod:mod_01HZZZZZZZZZZZZZZZZZZZZZZZ', { actor_type: 'service' }),
+                'agent:agt_01HZZZZZZZZZZZZZZZZZZZZZZZ': machine('agent:agt_01HZZZZZZZZZZZZZZZZZZZZZZZ', { actor_type: 'agent', project_id: prj, env: 'production', on_behalf_of: 'usr_01HZZZZZZZZZZZZZZZZZZZZZZZ' }),
+            };
+            for (const [sub, bearer] of Object.entries(tokens)) {
+                const r = await look({ object_id: `machine-${sub}` }, bearer);
+                assert.deepStrictEqual([r.status, r.json().code], [403, 'vision.first_look_service_only'], `${sub}: ${r.text}`);
+                // Refused at the route, before the request itself is judged.
+                const bare = await look({}, bearer);
+                assert.deepStrictEqual([bare.status, bare.json().code], [403, 'vision.first_look_service_only'], `${sub}: ${bare.text}`);
+            }
+            assert.strictEqual(paid(), before);
+            assert.deepStrictEqual((await t.ctx.s.db.many('SELECT requester FROM vision_first_look_daily')).map((r) => r.requester).sort(), rowsBefore);
+            const plain = await t.get('/api/v1/review', { bearer: tokens['app:app_01HZZZZZZZZZZZZZZZZZZZZZZZ'], multipart: { fields: { object_type: 'app.picture', object_id: 'machine-plain' }, image: png } });
+            assert.deepStrictEqual([plain.status, plain.json().category], [201, 'fine'], plain.text);
+            // The same refusal inside the first look itself, for any caller that reaches it with a non-service requester.
+            const fl = createFirstLook({ config: t.config, s: t.ctx.s, models: t.ctx.models, review: t.ctx.review, store: t.ctx.store, log: { warn() {} } });
+            const image = { buffer: png, sha256: 'c'.repeat(64), mime: 'image/png', bytes: png.length };
+            for (const requester of ['app:app_01HZZZZZZZZZZZZZZZZZZZZZZZ', 'user:usr_x', '', undefined]) {
+                await assert.rejects(fl.look({ requester, image, reviewArgs: { objectType: 'live.preview', objectId: 'machine-direct', objectApp: 'live' } }),
+                    (e) => e instanceof VisionError && e.status === 403 && e.code === 'vision.first_look_service_only');
+            }
+            assert.deepStrictEqual((await t.ctx.s.db.many('SELECT requester FROM vision_first_look_daily')).map((r) => r.requester).sort(), rowsBefore);
         });
     } finally {
         await t.close();

@@ -108,6 +108,8 @@ function createFirstLook({ config, s, models, review, store, log = console }) {
      * Such a picture goes on to the paid review, and where a limit stops that, the free text-only review answers.
      */
     async function look({ requester, image, send = true, reviewArgs }) {
+        // Counts are kept per Network service only; any other caller is refused before anything is scored or counted.
+        if (!/^service:[^\s]+$/.test(String(requester || ''))) throw new VisionError(403, 'vision.first_look_service_only', 'first_look is for a service (svc:) token holding vision.image.review');
         const base = { threshold: cfg.threshold, cost_usd: 0 };
         if (!cfg.on) return { first_look: { outcome: 'unavailable', reason: 'off', ...base } };
         const words = reviewArgs.text ? classifyText(reviewArgs.text).category : 'fine';

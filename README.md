@@ -301,9 +301,10 @@ still made. The same picture of the same object sent again within ten minutes (a
 once) gets the verdict already paid for (`replay: true`, nothing spent), never one milder than its words. An answer
 OpenVibe.AI charged for but the reviewer could not read still counts against the daily cost cap.
 
-A person's token gets `403 vision.first_look_service_only`. For an ordinary picture nothing is kept but a count per
-caller and UTC day (`vision_first_look_daily`); no picture, score, object reference or words about anybody. Staff
-read the numbers (looked at, sent on, each category, cost, last 30 days) as `first_look` on `GET /api/v1/review`.
+A person's token, and an `app:`, `mod:` or `agent:` token even when it holds `vision.image.review`, gets
+`403 vision.first_look_service_only` (such a token asks for the ordinary review, without `first_look`). For an
+ordinary picture nothing is kept but a count per calling service and UTC day (`vision_first_look_daily`); no
+picture, score, object reference or words about anybody. Staff read the numbers (looked at, sent on, each category, cost, last 30 days) as `first_look` on `GET /api/v1/review`.
 `node scripts/first-look-threshold.js` measures the threshold on pictures it draws itself, never on real material.
 
 ## Pages
