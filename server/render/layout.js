@@ -97,6 +97,7 @@ ${appIcon.headTags({ site: 'vision' })}
 <link rel="stylesheet" href="${ovServe.url('room.css')}">
 <link rel="stylesheet" href="${ovServe.url('showcase.css')}">
 <link rel="stylesheet" href="${ovServe.url('ov-upload.css')}">
+<link rel="stylesheet" href="${ovServe.url('ov-forms.css')}">
 <link rel="stylesheet" href="${asset('css/vision.css')}">
 <meta name="vision-image-max-bytes" content="${o.config.images.maxMb * 1024 * 1024}">
 <script src="${ovServe.url('motion.js')}" defer></script>
